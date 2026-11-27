@@ -24,7 +24,10 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     try {
-      if (editing === 'new') await post('/users', form);
+      if (editing === 'new') {
+        const { user } = await post<{ user: UserPublic }>('/users', form);
+        if (!app.passwordLogin) pairing = user; // next step is pairing their device: show the link right away
+      }
       else if (editing) await put(`/users/${editing.id}`, { ...form, password: form.password || undefined });
       toast('Gespeichert', 'ok');
       editing = null;
@@ -82,7 +85,7 @@
           <small>Mindestens 8 Zeichen{editing !== 'new' ? ' · meldet den Benutzer überall ab' : ''}</small>
         </label>
       {:else if editing === 'new'}
-        <p class="muted">Geräte koppelst du danach auf dem Server: <code>kompass pair {form.username || '<benutzername>'}</code></p>
+        <p class="muted">Danach bekommst du einen Link, mit dem sich das Gerät anmeldet.</p>
       {/if}
       <label class="check"><input type="checkbox" bind:checked={form.isAdmin} /> Administrator</label>
     </form>

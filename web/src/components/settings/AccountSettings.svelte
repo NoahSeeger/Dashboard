@@ -1,5 +1,6 @@
 <script lang="ts">
   import { del, get, post, put } from '../../lib/api.ts';
+  import { deviceName } from '../../lib/device.ts';
   import Glyph from '../Glyph.svelte';
   import PairLink from './PairLink.svelte';
   import { app, saveUserSettings, toast } from '../../lib/store.svelte.ts';
@@ -37,12 +38,6 @@
   const loadDevices = async () => (devices = (await get('/me/sessions')).sessions);
   loadDevices();
 
-  /** "Firefox auf Android" – enough to recognise a device, no parser library needed. */
-  function deviceName(ua: string) {
-    const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
-    const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
-    return os ? `${browser} auf ${os}` : browser;
-  }
   const day = (ts: number) => new Date(ts).toLocaleDateString('de-DE');
 
   async function signOut(d: Device) {

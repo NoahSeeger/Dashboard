@@ -128,19 +128,33 @@ export class Auth {
 
   /** A one-time code (128 bit) that signs in one device as this user, see `kompass pair`. */
   createPairCode(userId: number): string {
-    const code = randomToken(16);
-    const now = Date.now();
-    this.db.prepare('DELETE FROM pair_codes WHERE expires_at < ?').run(now);
-    this.db.prepare('INSERT INTO pair_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(code), userId, now + PAIR_MINUTES * 60_000);
-    return code;
+    return this.createPairLink(userId).code;
   }
 
-  /** Consumes the code (also when expired) and returns its user if it was still valid. */
-  redeemPairCode(code: string): UserRow | undefined {
-    const row = this.db.prepare('DELETE FROM pair_codes WHERE code_hash = ? RETURNING user_id, expires_at').get(sha256(code)) as
-      | { user_id: number; expires_at: number }
+  createPairLink(userId: number): { code: string; expiresAt: number } {
+    const code = randomToken(16);
+    const now = Date.now();
+    const expiresAt = now + PAIR_MINUTES * 60_000;
+    this.db.prepare('DELETE FROM pair_codes WHERE expires_at < ?').run(now);
+    this.db.prepare('INSERT INTO pair_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(code), userId, expiresAt);
+    return { code, expiresAt };
+  }
+
+  /** Marks the code used – atomically, so it works exactly once – and returns its user if it was still valid. */
+  redeemPairCode(code: string, userAgent?: string): UserRow | undefined {
+    const row = this.db
+      .prepare('UPDATE pair_codes SET used_at = ?, used_by = ? WHERE code_hash = ? AND used_at IS NULL AND expires_at >= ? RETURNING user_id')
+      .get(Date.now(), userAgent?.slice(0, 200) ?? '', sha256(code), Date.now()) as { user_id: number } | undefined;
+    return row ? this.getUser(row.user_id) : undefined;
+  }
+
+  /** For the admin who created the link: still waiting, used (by which browser) or expired. */
+  pairStatus(code: string): { status: 'pending' | 'used' | 'expired'; usedBy?: string } {
+    const row = this.db.prepare('SELECT expires_at, used_at, used_by FROM pair_codes WHERE code_hash = ?').get(sha256(code)) as
+      | { expires_at: number; used_at: number | null; used_by: string | null }
       | undefined;
-    return row && row.expires_at >= Date.now() ? this.getUser(row.user_id) : undefined;
+    if (row?.used_at) return { status: 'used', usedBy: row.used_by ?? '' };
+    return { status: row && row.expires_at >= Date.now() ? 'pending' : 'expired' };
   }
 
   destroySession(token: string) {

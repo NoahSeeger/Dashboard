@@ -258,3 +258,21 @@ test('place search needs a session and ignores too short queries', async () => {
   assert.deepEqual((await app.inject({ url: '/api/geocode?q=S', headers: { cookie } })).json(), { places: [] });
   await app.close();
 });
+
+test('the admin who created a pairing link sees when and by whom it was used', async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-pairstatus-')), healthChecks: false });
+  const admin = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+  const cookie = cookieOf(await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(admin.id) } }));
+  const { code, expiresAt } = (await app.inject({ method: 'POST', url: `/api/users/${admin.id}/pair`, headers: { cookie } })).json();
+  assert.ok(expiresAt > Date.now());
+  const status = async () => (await app.inject({ method: 'POST', url: '/api/pair-status', headers: { cookie }, payload: { code } })).json();
+  assert.deepEqual(await status(), { status: 'pending' });
+
+  await app.inject({ method: 'POST', url: '/api/auth/pair', headers: { 'user-agent': 'Mozilla/5.0 (iPhone) Safari/604.1' }, payload: { code } });
+  assert.deepEqual(await status(), { status: 'used', usedBy: 'Mozilla/5.0 (iPhone) Safari/604.1' });
+  assert.equal((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code } })).statusCode, 400, 'still only once');
+
+  assert.equal((await app.inject({ method: 'POST', url: '/api/pair-status', payload: { code } })).statusCode, 401);
+  assert.deepEqual((await app.inject({ method: 'POST', url: '/api/pair-status', headers: { cookie }, payload: { code: 'unbekannt' } })).json(), { status: 'expired' });
+  await app.close();
+});

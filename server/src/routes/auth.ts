@@ -56,7 +56,7 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
 
   app.post('/auth/pair', async (req, reply) => {
     const code = String((req.body as any)?.code ?? '');
-    const user = code ? auth.redeemPairCode(code) : undefined;
+    const user = code ? auth.redeemPairCode(code, req.headers['user-agent']) : undefined;
     if (!user) {
       log.warn('Kopplung mit ungültigem oder abgelaufenem Link', { ip: req.ip });
       throw new Error('Der Link ist ungültig, abgelaufen oder wurde schon benutzt – lass dir einen neuen erzeugen');
@@ -149,8 +149,10 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
     const user = auth.getUser(Number((req.params as any).id));
     if (!user) throw new Error('Benutzer nicht gefunden');
     log.info(`"${req.user!.username}" hat einen Kopplungs-Link für "${user.username}" erzeugt`);
-    return { code: auth.createPairCode(user.id) };
+    return auth.createPairLink(user.id);
   });
+
+  app.post('/pair-status', { preHandler: requireAdmin }, async (req) => auth.pairStatus(String((req.body as any)?.code ?? '')));
 
   app.delete('/users/:id', { preHandler: requireAdmin }, async (req) => {
     const id = Number((req.params as any).id);

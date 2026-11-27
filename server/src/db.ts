@@ -44,6 +44,9 @@ const MIGRATIONS: string[] = [
      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
      expires_at INTEGER NOT NULL
    );`,
+  // Used links stay until they expire, so the admin who created one sees that it worked.
+  `ALTER TABLE pair_codes ADD COLUMN used_at INTEGER;
+   ALTER TABLE pair_codes ADD COLUMN used_by TEXT;`,
 ];
 
 export type DB = DatabaseSync;
