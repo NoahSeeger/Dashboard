@@ -2,7 +2,8 @@
   import { get } from '../lib/api.ts';
 
   type Place = { name: string; region: string; latitude: number; longitude: number };
-  let { onpick }: { onpick: (p: Place) => void } = $props();
+  /** current: the chosen place as text ("Stuttgart · 48.78, 9.18"); onclear removes it. */
+  let { current, onpick, onclear }: { current?: string; onpick: (p: Place) => void; onclear?: () => void } = $props();
 
   let query = $state('');
   let places: Place[] = $state([]);
@@ -30,13 +31,19 @@
 </script>
 
 <div class="field">
-  <span>Ort suchen</span>
+  <span>Wetter-Ort</span>
+  {#if current}
+    <div class="current">
+      <span>{current}</span>
+      {#if onclear}<button class="btn small" type="button" onclick={onclear}>Entfernen</button>{/if}
+    </div>
+  {/if}
   <div class="row">
     <input
       class="input"
       name="place-search"
       autocomplete="off"
-      placeholder="z. B. Stuttgart…"
+      placeholder={current ? 'Anderen Ort suchen…' : 'Ort suchen, z. B. Stuttgart…'}
       bind:value={query}
       onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), search())}
     />
@@ -53,6 +60,13 @@
 </div>
 
 <style>
+  .current {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 14px;
+  }
   .row {
     display: flex;
     gap: 8px;

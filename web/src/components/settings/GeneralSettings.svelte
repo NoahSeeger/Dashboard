@@ -46,12 +46,11 @@
   <div class="card section">
     <h3>Dashboard</h3>
     <label class="field"><span>Titel</span><input class="input" name="title" autocomplete="off" placeholder="z. B. Kompass…" bind:value={title} /></label>
-    <PlaceSearch onpick={(p) => ((place = p.name), (lat = String(p.latitude)), (lon = String(p.longitude)))} />
-    <div class="form-grid">
-      <label class="field"><span>Standard-Ort für Wetter</span><input class="input" name="place" autocomplete="off" placeholder="z. B. Berlin…" bind:value={place} /></label>
-      <label class="field"><span>Breitengrad</span><input class="input" name="latitude" type="number" step="any" min="-90" max="90" inputmode="decimal" autocomplete="off" placeholder="z. B. 52.52…" bind:value={lat} /></label>
-      <label class="field"><span>Längengrad</span><input class="input" name="longitude" type="number" step="any" min="-180" max="180" inputmode="decimal" autocomplete="off" placeholder="z. B. 13.41…" bind:value={lon} /></label>
-    </div>
+    <PlaceSearch
+      current={lat && lon ? `${place || 'Gewählter Ort'} · ${Number(lat).toFixed(2)}, ${Number(lon).toFixed(2)}` : undefined}
+      onpick={(p) => ((place = p.name), (lat = String(p.latitude)), (lon = String(p.longitude)))}
+      onclear={() => (place = lat = lon = '')}
+    />
     <small class="muted">Neue Benutzer bekommen damit automatisch ein Wetter-Widget.</small>
   </div>
 

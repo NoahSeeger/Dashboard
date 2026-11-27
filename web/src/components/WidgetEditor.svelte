@@ -27,6 +27,8 @@
   const source = $derived(sources.find((s) => s.key === sourceKey));
   const def = $derived(source ? integration(source.type) : undefined);
   const winfo = $derived(def?.widgets.find((w) => w.id === widgetId));
+  /** Widgets with coordinates (weather) get a place search instead of raw number fields. */
+  const located = $derived(Boolean(winfo?.options.some((f) => f.key === 'latitude') && winfo?.options.some((f) => f.key === 'longitude')));
   const filtered = $derived(sources.filter((s) => !filter || `${s.name} ${s.type}`.toLowerCase().includes(filter.toLowerCase())));
 
   function pickSource(key: string) {
@@ -122,10 +124,14 @@
             {#if ![3, 4, 6, 8, 12].includes(width)}<option value={width}>{width} von 12 Spalten</option>{/if}
           </select>
         </label>
-        {#if winfo.options.some((f) => f.key === 'latitude') && winfo.options.some((f) => f.key === 'longitude')}
-          <PlaceSearch onpick={(p) => Object.assign(options, { name: p.name, latitude: p.latitude, longitude: p.longitude })} />
+        {#if located}
+          <!-- coordinates are picked by place name; the raw fields stay out of sight -->
+          <PlaceSearch
+            current={options.latitude != null && options.latitude !== '' ? `${options.name || 'Gewählter Ort'} · ${Number(options.latitude).toFixed(2)}, ${Number(options.longitude).toFixed(2)}` : undefined}
+            onpick={(p) => Object.assign(options, { name: p.name, latitude: p.latitude, longitude: p.longitude })}
+          />
         {/if}
-        {#each winfo.options as f (f.key)}
+        {#each winfo.options.filter((f) => !located || !['name', 'latitude', 'longitude'].includes(f.key)) as f (f.key)}
           <FieldInput field={f} bind:value={options[f.key]} serviceId={source.builtin ? undefined : source.service} />
         {/each}
       </div>
