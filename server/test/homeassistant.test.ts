@@ -84,3 +84,42 @@ test('Home Assistant: controls come from what each entity supports', async () =>
     ha.close();
   }
 });
+
+test('commands in the search: word order and filler words do not matter', async () => {
+  const { parseCommand } = await import('../src/integrations/ha-command.ts');
+  for (const q of ['hauptlampe rot', 'Hauptlampe auf rot', 'mach die Hauptlampe rot', 'rot hauptlampe', 'Hauptlampe rot machen'])
+    assert.deepEqual(parseCommand(q), { rest: 'hauptlampe', intent: { kind: 'color', value: 'red', label: 'Rot' } }, q);
+  assert.equal(parseCommand('wohnzimmer 30 %')?.intent.kind, 'brightness');
+  assert.equal(parseCommand('schalte das Licht im Flur aus')?.rest, 'licht flur');
+  assert.equal(parseCommand('hauptlampe'), null, 'no command word');
+  assert.equal(parseCommand('rot'), null, 'no device');
+
+  const ha = await fakeHomeAssistant();
+  const dir = mkdtempSync(join(tmpdir(), 'kompass-hacmd-'));
+  writeFileSync(join(dir, 'kompass.yaml'), `services:\n  - { id: ha, type: homeassistant, url: "http://127.0.0.1:${ha.port}", token: "t" }\n`);
+  const { app, ctx } = await buildApp({ configDir: dir, healthChecks: false });
+  try {
+    const u = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+    const cookie = String((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(u.id) } })).headers['set-cookie']).split(';')[0];
+    const first = async (q: string) =>
+      (await app.inject({ url: `/api/search?q=${encodeURIComponent(q)}`, headers: { cookie } })).body
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+        .flatMap((e) => (e.type === 'results' ? e.results : []))[0];
+
+    const red = await first('mach die hauptlampe rot');
+    assert.equal(red.title, 'Schlafzimmer Hauptlampe: Rot');
+    assert.equal(red.runOnEnter, true);
+    assert.deepEqual(red.actions[0].params, { entity_id: 'light.schlafzimmer_hauptlampe', attr: 'color_name', value: 'red' });
+
+    assert.notEqual((await first('flur rot'))?.id, 'ha-cmd:light.flur', 'an on/off light cannot turn red');
+    const off = await first('flur aus');
+    assert.equal(off.id, 'ha-cmd:light.flur');
+    await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: off.actions[0] });
+    assert.deepEqual(ha.calls.at(-1), { path: '/api/services/light/turn_off', body: { entity_id: 'light.flur' } });
+  } finally {
+    await app.close();
+    ha.close();
+  }
+});

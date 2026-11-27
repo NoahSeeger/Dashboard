@@ -1,6 +1,7 @@
 import { defineIntegration } from './types.ts';
 import type { Context } from './types.ts';
 import { bestScore, normalize } from '../lib/match.ts';
+import { parseCommand, type Intent } from './ha-command.ts';
 import type { ActionRef, ChoiceRow, FieldDef, SearchResult, StatItem, ToggleItem } from '../shared/types.ts';
 
 /** Words people type in German/English, mapped to Home Assistant domains. */
@@ -195,6 +196,19 @@ function choicesFor(ctx: Context, e: any): ChoiceRow[] | undefined {
   return rows.length ? rows : undefined;
 }
 
+/** The action for a parsed command, if this entity supports it. */
+function commandFor(ctx: Context, e: any, intent: Intent): ActionRef | undefined {
+  const d = domainOf(e.entity_id);
+  const modes: string[] = e.attributes?.supported_color_modes ?? [];
+  const ref = (action: string, params: Record<string, unknown>): ActionRef => ({ service: ctx.service.id, action, params: { entity_id: e.entity_id, ...params }, label: 'Ausführen', tone: 'accent' });
+  if (intent.kind === 'on' || intent.kind === 'off') return TOGGLEABLE.has(d) && d !== 'automation' ? ref('power', { on: intent.kind === 'on' }) : undefined;
+  if (d !== 'light') return undefined;
+  if (intent.kind === 'color') return modes.some((m) => ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'].includes(m)) ? ref('set', { attr: 'color_name', value: intent.value }) : undefined;
+  if (intent.kind === 'white') return modes.includes('color_temp') ? ref('set', { attr: 'color_temp_kelvin', value: intent.kelvin }) : undefined;
+  if (intent.kind === 'brightness') return modes.some((m) => m !== 'onoff') ? ref('brightness', { value: intent.value }) : undefined;
+  return undefined;
+}
+
 /** Entities with only options (select) still get a control row in search and widgets. */
 function toChoice(ctx: Context, e: any): ToggleItem {
   return { title: e.attributes?.friendly_name ?? e.entity_id, subtitle: stateText(e), on: false, choices: choicesFor(ctx, e), readonly: e.state === 'unavailable' };
@@ -387,7 +401,10 @@ export default defineIntegration({
 
   async search(ctx, q) {
     const all = await states(ctx);
-    const nq = normalize(q.text);
+    // "hauptlampe rot": match the device on "hauptlampe", offer "rot" as a ready command.
+    const cmd = parseCommand(q.text);
+    const text = cmd?.rest ?? q.text;
+    const nq = normalize(text);
     const qWords = nq.split(' ');
     // "licht wohnzimmer" -> domain light + filter "wohnzimmer"
     const aliasDomains = new Set<string>();
@@ -403,7 +420,7 @@ export default defineIntegration({
       const d = domainOf(e.entity_id);
       if (!SEARCHABLE.has(d)) continue;
       const name = e.attributes?.friendly_name ?? e.entity_id;
-      let score = bestScore(q.text, name, e.entity_id.split('.')[1].replace(/_/g, ' '));
+      let score = bestScore(text, name, e.entity_id.split('.')[1].replace(/_/g, ' '));
       if (aliasDomains.has(d)) {
         const restScore = restText ? bestScore(restText, name, e.entity_id) : 1;
         if (restScore > 0) score = Math.max(score, 0.7 + 0.25 * restScore);
@@ -423,7 +440,25 @@ export default defineIntegration({
         actions: action && !TOGGLEABLE.has(d) ? [action] : undefined,
       });
     }
-    return results.sort((a, b) => b.score - a.score).slice(0, q.explicit ? 30 : 10);
+    results.sort((a, b) => b.score - a.score);
+    if (cmd) {
+      // The best matching device that can actually do it gets the command as first result.
+      const target = results.map((r) => all.find((e) => `ha:${e.entity_id}` === r.id)).find((e) => commandFor(ctx, e, cmd.intent));
+      if (target) {
+        const name = target.attributes?.friendly_name ?? target.entity_id;
+        results.unshift({
+          id: `ha-cmd:${target.entity_id}`,
+          title: `${name}: ${cmd.intent.label}`,
+          subtitle: 'Enter führt aus',
+          group: `${ctx.service.name} · Befehl`,
+          kind: 'entity',
+          score: 0.99,
+          actions: [commandFor(ctx, target, cmd.intent)!],
+          runOnEnter: true,
+        });
+      }
+    }
+    return results.slice(0, q.explicit ? 30 : 10);
   },
 
   actions: {
@@ -436,6 +471,15 @@ export default defineIntegration({
       else if (d === 'vacuum') await callService(ctx, 'vacuum', e && isOn(e) ? 'return_to_base' : 'start', { entity_id: id });
       else if (d === 'climate' || d === 'media_player') await callService(ctx, d, e && isOn(e) ? 'turn_off' : 'turn_on', { entity_id: id });
       else await callService(ctx, d === 'automation' ? 'automation' : 'homeassistant', 'toggle', { entity_id: id });
+      return { ok: true };
+    },
+    /** Explicit on/off (toggle would flip a lamp that is already on). */
+    async power(ctx, p) {
+      const id = String(p.entity_id);
+      const d = domainOf(id);
+      if (!TOGGLEABLE.has(d)) throw new Error('Lässt sich nicht schalten');
+      const service = d === 'cover' ? (p.on ? 'open_cover' : 'close_cover') : d === 'lock' ? (p.on ? 'lock' : 'unlock') : p.on ? 'turn_on' : 'turn_off';
+      await callService(ctx, d, service, { entity_id: id });
       return { ok: true };
     },
     async activate(ctx, p) {

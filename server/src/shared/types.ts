@@ -130,6 +130,8 @@ export interface SearchResult {
   /** 0..1, relevance as computed by the provider. */
   score: number;
   actions?: ActionRef[];
+  /** Enter runs actions[0] right away (commands like "hauptlampe rot"). */
+  runOnEnter?: boolean;
   toggle?: ToggleItem;
   detail?: SearchDetail;
 }

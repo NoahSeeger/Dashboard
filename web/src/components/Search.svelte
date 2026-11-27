@@ -347,6 +347,13 @@
       if (it.group !== 'Präfixe' && it.id !== 'calc' && it.id !== 'ai:ask') onclose();
       return;
     }
+    if (it.runOnEnter && it.actions?.[0]) {
+      runAction(it.actions[0])
+        .then((r) => toast(r.ok ? (r.message ?? `${it.title} – erledigt`) : (r.message ?? 'Fehlgeschlagen'), r.ok ? 'ok' : 'bad'))
+        .catch((e) => toast(e.message, 'bad'));
+      onclose();
+      return;
+    }
     if (it.toggle?.action) {
       const t = it.toggle;
       runAction(t.action!)
