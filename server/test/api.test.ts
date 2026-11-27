@@ -148,3 +148,14 @@ test('unexpected errors become a 500 without internals; validation errors stay 4
   assert.equal(r.json().error, 'Name fehlt');
   await app.close();
 });
+
+test('without a session only the bare minimum answers; security headers are set', async () => {
+  const app = await setup();
+  assert.equal((await app.inject({ url: '/api/icons/jellyfin' })).statusCode, 401, 'icons trigger downloads – login only');
+  assert.equal((await app.inject({ method: 'POST', url: '/api/client-error', payload: { message: 'spam' } })).statusCode, 401);
+  const r = await app.inject({ url: '/healthz' });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.headers['x-frame-options'], 'DENY');
+  assert.equal(r.headers['x-content-type-options'], 'nosniff');
+  await app.close();
+});

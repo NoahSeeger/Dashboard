@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fetch } from 'undici';
-import type { AppContext } from '../app.ts';
+import { requireUser, type AppContext } from '../app.ts';
 import { logger } from '../lib/log.ts';
 
 const log = logger('icons');
@@ -59,12 +59,12 @@ export const iconRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
     return null;
   }
 
-  app.get('/icons/:name', async (req, reply) => {
+  app.get('/icons/:name', { preHandler: requireUser }, async (req, reply) => {
     const name = String((req.params as any).name).toLowerCase().replace(/\.(svg|png|webp)$/, '');
     if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(name)) return reply.status(400).send();
     for (const ext of ['svg', 'png', 'webp']) {
       const f = join(dir, `${name}.${ext}`);
-      if (existsSync(f)) return reply.header('Content-Type', TYPES[ext]).header('Cache-Control', 'public, max-age=604800').send(readFileSync(f));
+      if (existsSync(f)) return reply.header('Content-Type', TYPES[ext]).header('Cache-Control', 'private, max-age=604800').send(readFileSync(f));
     }
     const missing = join(dir, `${name}.missing`);
     if (existsSync(missing) && Date.now() - statSync(missing).mtimeMs < MISSING_TTL) return reply.status(404).send();
@@ -74,7 +74,7 @@ export const iconRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
       inflight.set(name, p);
     }
     const r = await p;
-    if (!r) return reply.status(404).header('Cache-Control', 'public, max-age=3600').send();
-    return reply.header('Content-Type', TYPES[r.ext]).header('Cache-Control', 'public, max-age=604800').send(r.data);
+    if (!r) return reply.status(404).header('Cache-Control', 'private, max-age=3600').send();
+    return reply.header('Content-Type', TYPES[r.ext]).header('Cache-Control', 'private, max-age=604800').send(r.data);
   });
 };

@@ -91,6 +91,11 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
     }
   });
 
+  // Basic hardening for direct access and tunnels without a proxy that sets these.
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff').header('X-Frame-Options', 'DENY').header('Referrer-Policy', 'same-origin');
+  });
+
   // Every request at debug level; slow ones (> 3 s, except streams) as warning.
   app.addHook('onResponse', async (req, reply) => {
     const ms = Math.round(reply.elapsedTime);
@@ -119,7 +124,7 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   // Errors from the browser (JS exceptions, failed saves) end up in the container log too.
   const clientLog = logger('browser');
   const clientBudget = new Map<string, { n: number; reset: number }>();
-  app.post('/api/client-error', async (req, reply) => {
+  app.post('/api/client-error', { preHandler: requireUser }, async (req, reply) => {
     const now = Date.now();
     const b = clientBudget.get(req.ip) ?? { n: 0, reset: now + 60_000 };
     if (now > b.reset) Object.assign(b, { n: 0, reset: now + 60_000 });
