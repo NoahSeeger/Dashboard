@@ -112,7 +112,10 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
 
   // ----- user management (admin) -----
 
-  app.get('/users', { preHandler: requireAdmin }, async () => ({ users: auth.listUsers().map(toPublicUser) }));
+  app.get('/users', { preHandler: requireAdmin }, async () => {
+    const activity = auth.activity();
+    return { users: auth.listUsers().map((u) => ({ ...toPublicUser(u), ...(activity.get(u.id) ?? { devices: 0 }) })) };
+  });
 
   app.post('/users', { preHandler: requireAdmin }, async (req) => {
     const b = req.body as any;

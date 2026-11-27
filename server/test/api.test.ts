@@ -247,6 +247,9 @@ test('admins can create pairing links in the UI, regular users cannot', async ()
   const { code } = (await app.inject({ method: 'POST', url: `/api/users/${sam.id}/pair`, headers: { cookie: adminCookie } })).json();
   const r = await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code } });
   assert.equal(r.json().user.username, 'sam');
+  const list = (await app.inject({ url: '/api/users', headers: { cookie: adminCookie } })).json().users;
+  assert.equal(list.find((u: any) => u.username === 'sam').devices, 2, 'activity per user');
+  assert.ok(list.find((u: any) => u.username === 'sam').lastSeen > 0);
   await app.close();
 });
 

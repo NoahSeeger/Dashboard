@@ -293,6 +293,9 @@ export interface UserPublic {
   isAdmin: boolean;
   createdAt: string;
   settings: UserSettings;
+  /** Only in the admin's user list: signed-in devices and last use (sessions record it once a day). */
+  devices?: number;
+  lastSeen?: number;
 }
 
 export interface SearchEngine {

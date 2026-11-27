@@ -161,6 +161,14 @@ export class Auth {
     this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
   }
 
+  /** Per user: number of signed-in devices and when one was last used. */
+  activity(): Map<number, { devices: number; lastSeen: number }> {
+    const rows = this.db
+      .prepare('SELECT user_id, COUNT(*) AS devices, MAX(last_seen) AS lastSeen FROM sessions WHERE expires_at >= ? GROUP BY user_id')
+      .all(Date.now()) as { user_id: number; devices: number; lastSeen: number }[];
+    return new Map(rows.map((r) => [r.user_id, { devices: r.devices, lastSeen: r.lastSeen }]));
+  }
+
   /** Signed-in devices of a user; `id` is a prefix of the token hash (never the token). */
   listSessions(userId: number, currentToken?: string) {
     const current = currentToken ? sha256(currentToken) : '';
