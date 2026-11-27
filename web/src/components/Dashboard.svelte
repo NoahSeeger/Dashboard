@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, navigate, saveDashboard, toast } from '../lib/store.svelte.ts';
+  import { app, navigate, saveDashboard, service, toast } from '../lib/store.svelte.ts';
   import { GRID_COLUMNS, compact, totalHeight, type DashboardPage, type WidgetInstance } from '../lib/types.ts';
   import Glyph from './Glyph.svelte';
   import ServiceBar from './ServiceBar.svelte';
@@ -177,11 +177,15 @@
     return { x: best.x, y: best.top };
   }
 
-  // "Widget hinzufügen" from the top bar or search.
+  // "Widget hinzufügen" from the top bar or search, and the default widget of a new service.
   $effect(() => {
-    if (app.request?.kind !== 'widget') return;
+    const r = app.request;
+    if (r?.kind !== 'widget' && r?.kind !== 'place') return;
     app.request = null;
-    editorFor = 'new';
+    if (r.kind === 'widget') return void (editorFor = 'new');
+    saveWidget(r.widget);
+    const name = service(r.widget.service)?.name ?? r.widget.widget;
+    toast(`${name} hinzugefügt – Widget liegt auf „${page.name}“`, 'ok', { label: 'Widget entfernen', run: () => remove(r.widget.id) });
   });
 
   function saveWidget(w: WidgetInstance) {

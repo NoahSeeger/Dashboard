@@ -131,6 +131,7 @@ export function describe(def: IntegrationDef): IntegrationInfo {
       size: w.size,
       hasDetail: Boolean(w.detail),
     })),
+    defaultWidget: def.defaultWidget,
     searchable: Boolean(def.search),
     bang: def.bang,
     builtin: def.builtin,

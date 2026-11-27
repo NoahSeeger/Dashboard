@@ -172,6 +172,8 @@ export interface IntegrationInfo {
   defaultInsecure?: boolean;
   fields: FieldDef[];
   widgets: WidgetInfo[];
+  /** Widget placed on the dashboard right after the service is added. */
+  defaultWidget?: string;
   searchable: boolean;
   bang?: string;
   /** Builtin integrations need no configured service. */

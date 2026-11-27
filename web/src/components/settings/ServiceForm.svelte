@@ -1,5 +1,6 @@
 <script lang="ts">
   import { post, put } from '../../lib/api.ts';
+  import { uid } from '../../lib/id.ts';
   import { app, integration, refreshServices, toast } from '../../lib/store.svelte.ts';
   import type { IntegrationInfo, ServicePublic, ServiceStatus } from '../../lib/types.ts';
   import { warnOnUnload } from '../../lib/unsaved.ts';
@@ -87,10 +88,20 @@
     busy = true;
     try {
       if (initial) await put(`/services/${initial.id}`, payload());
-      else await post('/services', payload());
+      else {
+        const { service } = await post<{ service: ServicePublic }>('/services', payload());
+        // Put its default widget on the dashboard right away (Dashboard places it, with undo).
+        const widget = def?.defaultWidget;
+        if (widget && type !== 'website') {
+          const size = def?.widgets.find((w) => w.id === widget)?.size ?? 1;
+          app.request = { kind: 'place', widget: { id: uid(), service: service.id, widget, w: size * 3 } };
+        }
+        // On the dashboard its toast says it all; elsewhere the widget waits for the next visit.
+        if (app.request?.kind !== 'place' || app.route.startsWith('/settings')) toast(`${name} hinzugefügt`, 'ok');
+      }
       await refreshServices();
       setTimeout(() => refreshServices().catch(() => {}), 2500);
-      toast(initial ? 'Dienst gespeichert' : `${name} hinzugefügt – füge jetzt ein Widget hinzu`, 'ok');
+      if (initial) toast('Dienst gespeichert', 'ok');
       saved = true;
       onclose();
     } catch (err) {

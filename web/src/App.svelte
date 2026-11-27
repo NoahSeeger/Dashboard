@@ -117,7 +117,7 @@
 {/if}
 
 {#if app.phase === 'ready' && app.request?.kind === 'service' && app.user?.isAdmin}
-  <ServiceForm presetType={app.request.type} onclose={() => (app.request = null)} />
+  <ServiceForm presetType={app.request.type} onclose={() => app.request?.kind === 'service' && (app.request = null)} />
 {/if}
 
 <Toasts />

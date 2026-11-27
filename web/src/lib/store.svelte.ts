@@ -2,7 +2,7 @@ import { ApiError, get, post, put } from './api.ts';
 import { uid } from './id.ts';
 import { reportError } from './report.ts';
 import { applyTheme, findTheme } from './themes.ts';
-import { autoPlace, type AppSettings, type Dashboard, type IntegrationInfo, type ServicePublic, type ServiceStatus, type UserPublic } from './types.ts';
+import { autoPlace, type AppSettings, type Dashboard, type IntegrationInfo, type ServicePublic, type ServiceStatus, type UserPublic, type WidgetInstance } from './types.ts';
 
 interface AppState {
   phase: 'loading' | 'setup' | 'login' | 'ready';
@@ -21,7 +21,7 @@ interface AppState {
   ai: { mode: 'off' | 'website' | 'api'; available: boolean; model: string } | null;
   editing: boolean;
   /** "Dienst/Widget hinzufügen" from the top bar or search; App and Dashboard open the dialog. */
-  request: { kind: 'service'; type?: string } | { kind: 'widget' } | null;
+  request: { kind: 'service'; type?: string } | { kind: 'widget' } | { kind: 'place'; widget: WidgetInstance } | null;
   searchOpen: boolean;
   searchSeed: string;
   route: string;
