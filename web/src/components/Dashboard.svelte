@@ -177,6 +177,13 @@
     return { x: best.x, y: best.top };
   }
 
+  // "Widget hinzufügen" from the top bar or search.
+  $effect(() => {
+    if (app.request?.kind !== 'widget') return;
+    app.request = null;
+    editorFor = 'new';
+  });
+
   function saveWidget(w: WidgetInstance) {
     const i = page.widgets.findIndex((x) => x.id === w.id);
     if (i >= 0) {

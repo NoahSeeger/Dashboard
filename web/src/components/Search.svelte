@@ -1,6 +1,6 @@
 <script lang="ts">
   import { get, post, runAction, streamSearch } from '../lib/api.ts';
-  import { app, integration, navigate, openUrl, saveUserSettings, toast } from '../lib/store.svelte.ts';
+  import { addPage, app, integration, navigate, openUrl, requestAdd, saveUserSettings, toast } from '../lib/store.svelte.ts';
   import { PRESETS } from '../lib/themes.ts';
   import { CATEGORY_BANGS, calculate, looksLikeUrl, parseQuery, webIntent, type SearchResult } from '../lib/types.ts';
   import { copyText } from '../lib/id.ts';
@@ -104,9 +104,15 @@
       exec: () => navigate(`/p/${p.id}`),
     })),
     { id: 'cmd:edit', title: app.editing ? 'Bearbeiten beenden' : 'Dashboard bearbeiten', group: 'Befehle', kind: 'command', score: 0.5, glyph: 'edit', exec: () => ((app.editing = !app.editing), navigate('/')) },
+    { id: 'cmd:add-widget', title: 'Widget hinzufügen', group: 'Befehle', kind: 'command', score: 0.5, glyph: 'plus', exec: () => requestAdd('widget') },
+    { id: 'cmd:add-page', title: 'Seite hinzufügen', group: 'Befehle', kind: 'command', score: 0.5, glyph: 'plus', exec: addPage },
     { id: 'cmd:settings', title: 'Einstellungen', group: 'Befehle', kind: 'command', score: 0.5, glyph: 'settings', exec: () => navigate('/settings/appearance') },
     ...(app.user?.isAdmin
       ? [
+          { id: 'cmd:add-service', title: 'Dienst hinzufügen', group: 'Befehle', kind: 'command' as const, score: 0.5, glyph: 'plus', exec: () => requestAdd('service') },
+          ...app.integrations
+            .filter((i) => !i.builtin)
+            .map((i) => ({ id: `cmd:connect:${i.id}`, title: `${i.name} verbinden`, group: 'Befehle', kind: 'command' as const, score: 0.5, icon: i.icon, exec: () => requestAdd('service', i.id) })),
           { id: 'cmd:services', title: 'Dienste verwalten', group: 'Befehle', kind: 'command' as const, score: 0.5, glyph: 'server', exec: () => navigate('/settings/services') },
           { id: 'cmd:users', title: 'Benutzer verwalten', group: 'Befehle', kind: 'command' as const, score: 0.5, glyph: 'users', exec: () => navigate('/settings/users') },
         ]

@@ -1,4 +1,5 @@
 import { ApiError, get, post, put } from './api.ts';
+import { uid } from './id.ts';
 import { reportError } from './report.ts';
 import { applyTheme, findTheme } from './themes.ts';
 import { autoPlace, type AppSettings, type Dashboard, type IntegrationInfo, type ServicePublic, type ServiceStatus, type UserPublic } from './types.ts';
@@ -19,6 +20,8 @@ interface AppState {
   /** KI-Suche: mode chosen by the admin; available = API mode with a key (inline answers). */
   ai: { mode: 'off' | 'website' | 'api'; available: boolean; model: string } | null;
   editing: boolean;
+  /** "Dienst/Widget hinzufügen" from the top bar or search; App and Dashboard open the dialog. */
+  request: { kind: 'service'; type?: string } | { kind: 'widget' } | null;
   searchOpen: boolean;
   searchSeed: string;
   route: string;
@@ -37,6 +40,7 @@ export const app: AppState = $state({
   configError: null,
   ai: null,
   editing: false,
+  request: null,
   searchOpen: false,
   searchSeed: '',
   route: location.hash.slice(1) || '/',
@@ -52,6 +56,21 @@ window.addEventListener('kompass:unauthorized', () => {
 
 export function navigate(route: string) {
   location.hash = route;
+}
+
+/** Opens "Dienst hinzufügen" (optionally preselected) or the widget picker on the dashboard. */
+export function requestAdd(kind: 'service' | 'widget', type?: string) {
+  if (kind === 'widget' && app.route.startsWith('/settings')) navigate('/');
+  app.request = kind === 'service' ? { kind, type } : { kind };
+}
+
+export function addPage() {
+  const name = prompt('Name der neuen Seite', 'Neue Seite');
+  if (!name || !app.dashboard) return;
+  const id = uid().slice(0, 8);
+  app.dashboard.pages.push({ id, name, showSearch: false, showServices: false, widgets: [] });
+  saveDashboard();
+  navigate(`/p/${id}`);
 }
 
 export function integration(id: string): IntegrationInfo | undefined {

@@ -2,6 +2,7 @@
   import AuthScreen from './components/AuthScreen.svelte';
   import Dashboard from './components/Dashboard.svelte';
   import Search from './components/Search.svelte';
+  import ServiceForm from './components/settings/ServiceForm.svelte';
   import Settings from './components/settings/Settings.svelte';
   import Toasts from './components/Toasts.svelte';
   import TopBar from './components/TopBar.svelte';
@@ -113,6 +114,10 @@
   {#if app.searchOpen}
     <Search seed={app.searchSeed} onclose={() => (app.searchOpen = false)} />
   {/if}
+{/if}
+
+{#if app.phase === 'ready' && app.request?.kind === 'service' && app.user?.isAdmin}
+  <ServiceForm presetType={app.request.type} onclose={() => (app.request = null)} />
 {/if}
 
 <Toasts />

@@ -1,35 +1,45 @@
 <script lang="ts">
   import { post } from '../lib/api.ts';
-  import { uid } from '../lib/id.ts';
-  import { app, navigate, saveDashboard } from '../lib/store.svelte.ts';
+  import { addPage, app, requestAdd } from '../lib/store.svelte.ts';
   import Glyph from './Glyph.svelte';
 
   let { currentPage }: { currentPage?: string } = $props();
   let now = $state(new Date());
   let menuOpen = $state(false);
-  let menuButton: HTMLButtonElement;
+  let menuButton: HTMLButtonElement | undefined = $state();
   let menuEl: HTMLDivElement | undefined = $state();
+  let addOpen = $state(false);
+  let addButton: HTMLButtonElement | undefined = $state();
+  let addEl: HTMLDivElement | undefined = $state();
 
   function closeMenu(returnFocus = true) {
     menuOpen = false;
     if (returnFocus) menuButton?.focus();
   }
+  function closeAdd(returnFocus = false) {
+    addOpen = false;
+    if (returnFocus) addButton?.focus();
+  }
 
-  // Esc closes the menu, a click anywhere outside closes it too.
-  $effect(() => {
-    if (!menuOpen) return;
-    queueMicrotask(() => menuEl?.querySelector<HTMLElement>('[role=menuitem]')?.focus());
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeMenu();
-    const onDown = (e: PointerEvent) => {
-      if (!menuEl?.contains(e.target as Node) && !menuButton.contains(e.target as Node)) closeMenu(false);
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onDown);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', onDown);
-    };
-  });
+  /** Focus the first item; Esc or a click outside closes the menu. */
+  function dropdown(open: () => boolean, menu: () => HTMLElement | undefined, button: () => HTMLElement | undefined, close: (focus?: boolean) => void) {
+    $effect(() => {
+      if (!open()) return;
+      queueMicrotask(() => menu()?.querySelector<HTMLElement>('[role=menuitem]')?.focus());
+      const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close(true);
+      const onDown = (e: PointerEvent) => {
+        if (!menu()?.contains(e.target as Node) && !button()?.contains(e.target as Node)) close(false);
+      };
+      window.addEventListener('keydown', onKey);
+      window.addEventListener('pointerdown', onDown);
+      return () => {
+        window.removeEventListener('keydown', onKey);
+        window.removeEventListener('pointerdown', onDown);
+      };
+    });
+  }
+  dropdown(() => menuOpen, () => menuEl, () => menuButton, closeMenu);
+  dropdown(() => addOpen, () => addEl, () => addButton, closeAdd);
 
   $effect(() => {
     const t = setInterval(() => (now = new Date()), 15_000);
@@ -37,15 +47,6 @@
   });
 
   const fmt = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-
-  function addPage() {
-    const name = prompt('Name der neuen Seite', 'Neue Seite');
-    if (!name || !app.dashboard) return;
-    const id = uid().slice(0, 8);
-    app.dashboard.pages.push({ id, name, showSearch: false, showServices: false, widgets: [] });
-    saveDashboard();
-    navigate(`/p/${id}`);
-  }
 
   async function logout() {
     await post('/auth/logout');
@@ -63,13 +64,22 @@
     {#each app.dashboard?.pages ?? [] as p, i (p.id)}
       <a href="#/p/{p.id}" class:active={currentPage === p.id || (!currentPage && i === 0)}>{p.name}</a>
     {/each}
-    {#if app.editing}
-      <button class="add-page" onclick={addPage}><Glyph name="plus" size={15} /> Seite</button>
-    {/if}
   </nav>
 
   <div class="right">
     <span class="date muted">{fmt.format(now)}</span>
+    <div class="menu-wrap">
+      <button bind:this={addButton} class="icon-btn" aria-label="Hinzufügen" aria-haspopup="menu" aria-expanded={addOpen} onclick={() => (addOpen = !addOpen)}><Glyph name="plus" /></button>
+      {#if addOpen}
+        <div class="menu card" role="menu" bind:this={addEl}>
+          {#if app.user?.isAdmin}
+            <button role="menuitem" onclick={() => (closeAdd(), requestAdd('service'))}><Glyph name="server" size={16} /> Dienst</button>
+          {/if}
+          <button role="menuitem" onclick={() => (closeAdd(), requestAdd('widget'))}><Glyph name="layout" size={16} /> Widget</button>
+          <button role="menuitem" onclick={() => (closeAdd(), addPage())}><Glyph name="plus" size={16} /> Seite</button>
+        </div>
+      {/if}
+    </div>
     <button class="icon-btn" aria-label="Suche öffnen (Strg+K)" onclick={() => ((app.searchSeed = ''), (app.searchOpen = true))}><Glyph name="search" /></button>
     <button class="btn" class:primary={app.editing} onclick={() => (app.editing = !app.editing)}>
       <Glyph name={app.editing ? 'check' : 'edit'} size={16} />
@@ -120,22 +130,17 @@
     flex-wrap: wrap;
     gap: 4px;
   }
-  .pages a,
-  .add-page {
+  .pages a {
     padding: 8px 14px;
     border-radius: var(--radius-sm);
     color: var(--muted);
     text-decoration: none;
     font-size: 14px;
-    border: 0;
-    background: none;
-    cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 4px;
   }
-  .pages a:hover,
-  .add-page:hover {
+  .pages a:hover {
     color: var(--text);
   }
   .pages a.active {

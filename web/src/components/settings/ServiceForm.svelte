@@ -7,7 +7,8 @@
   import Icon from '../Icon.svelte';
   import Modal from '../Modal.svelte';
 
-  let { initial, onclose }: { initial?: ServicePublic; onclose: () => void } = $props();
+  /** presetType skips the integration picker ("Home Assistant verbinden"). */
+  let { initial, presetType, onclose }: { initial?: ServicePublic; presetType?: string; onclose: () => void } = $props();
 
   const CATEGORIES: Record<string, string> = {
     media: 'Medien',
@@ -19,7 +20,7 @@
     other: 'Sonstiges',
   };
 
-  let type = $state(initial?.type ?? '');
+  let type = $state(initial?.type ?? presetType ?? '');
   let name = $state(initial?.name ?? '');
   let url = $state(initial?.url ?? '');
   let publicUrl = $state(initial && initial.publicUrl !== initial.url ? initial.publicUrl : '');
