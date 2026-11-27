@@ -2,7 +2,7 @@
   import { del, get, put } from '../../lib/api.ts';
   import { app, integration, refreshServices, toast } from '../../lib/store.svelte.ts';
   import type { ServicePublic } from '../../lib/types.ts';
-  import { since } from '../../lib/time.ts';
+  import { at, since } from '../../lib/time.ts';
   import Glyph from '../Glyph.svelte';
   import Icon from '../Icon.svelte';
   import ServiceForm from './ServiceForm.svelte';
@@ -86,7 +86,9 @@
         </div>
         <div class="status">
           <span class="dot {st ? (st.ok ? 'bg-ok' : 'bg-bad') : ''}"></span>
-          <span class="muted">{st ? (st.ok ? `${st.ms} ms` : `${st.message}${st.since ? ` · seit ${since(st.since)}` : ''}`) : 'wird geprüft…'}</span>
+          <span class="muted" title={st?.since ? `${st.ok ? 'Erreichbar' : 'Nicht erreichbar'} seit ${at(st.since)}` : undefined}>
+            {st ? (st.ok ? `${st.ms} ms` : `${st.message}${st.since ? ` · seit ${since(st.since)}` : ''}`) : 'wird geprüft…'}
+          </span>
         </div>
         {#if s.source === 'ui'}
           <button class="icon-btn" aria-label="{s.name} bearbeiten" onclick={() => (editing = s)}><Glyph name="edit" size={17} /></button>

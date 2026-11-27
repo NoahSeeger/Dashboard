@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app, linkTarget } from '../lib/store.svelte.ts';
-  import { since } from '../lib/time.ts';
+  import { at, since } from '../lib/time.ts';
   import Icon from './Icon.svelte';
 </script>
 
@@ -8,7 +8,7 @@
   <nav class="services" aria-label="Dienste">
     {#each app.services as s (s.id)}
       {@const st = app.status[s.id]}
-      <a class="svc card" href={s.publicUrl || '#'} target={linkTarget()} rel="noopener" title={st && !st.ok ? `Nicht erreichbar${st.since ? ` seit ${since(st.since)}` : ''}: ${st.message}` : s.publicUrl}>
+      <a class="svc card" href={s.publicUrl || '#'} target={linkTarget()} rel="noopener" title={st && !st.ok ? `Nicht erreichbar${st.since ? ` seit ${since(st.since)} (${at(st.since)})` : ''}: ${st.message}` : s.publicUrl}>
         <Icon name={s.icon} label={s.name} size={28} />
         <span class="text">
           <span class="name" translate="no">{s.name}</span>
