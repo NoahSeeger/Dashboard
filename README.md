@@ -12,7 +12,7 @@ Home-Assistant-Lampen direkt in der Ergebnisliste.
 - **Frei anordnen**: Widgets per Drag & Drop an jede Stelle eines 12-Spalten-Rasters ziehen und in der Breite ziehen – ohne Lücken zwischen den Reihen
 - **Detailansicht** für jedes Widget (z. B. alle Torrents mit Geschwindigkeitsverlauf, alle Home-Assistant-Geräte nach Bereich)
 - **Mehrere Benutzer**, jeder mit eigenem Dashboard und Theme; Admin verwaltet Dienste und Benutzer
-- **Einmal anmelden** – die Sitzung bleibt bis zu 400 Tage gültig und verlängert sich bei Nutzung (ideal als Browser-Startseite)
+- **Geräte koppeln statt Passwort** – ein Einmal-Link vom Server meldet ein Gerät an; die Sitzung bleibt bis zu 400 Tage gültig und verlängert sich bei Nutzung (ideal als Browser-Startseite). Kein Login-Formular, das man im Internet erraten könnte
 - **Themes**: Geist (Standard) und Geist Hell, Nacht, Papier, Fjord, Terminal, Glas – plus Theme-Editor mit Live-Vorschau, Export/Import als JSON
 - **Barrierearm** nach den [Vercel Web Interface Guidelines](docs/ui-review-web-interface-guidelines.md): Tastaturbedienung inkl. Widgets verschieben, sichtbarer Fokus, Skip-Link, Screenreader-Texte, reduzierte Bewegung
 - **Konfiguration per Oberfläche *und* `kompass.yaml`** (mit `${ENV}`-Variablen für Geheimnisse)
@@ -22,14 +22,25 @@ Home-Assistant-Lampen direkt in der Ergebnisliste.
 ## Schnellstart
 
 ```bash
-git clone https://github.com/mmoinsen/Dashboard.git kompass
+git clone https://github.com/NoahSeeger/Dashboard.git kompass
 ```
 
 ```bash
 cd kompass && docker compose up -d --build
 ```
 
-Dann `http://<server>:8080` öffnen und den Administrator-Account anlegen. Dienste fügst du unter **Menü → Dienste** hinzu
+Dann den Administrator anlegen und dein Gerät koppeln:
+
+```bash
+docker exec kompass kompass pair <benutzername>
+```
+
+Der Befehl gibt einen Einmal-Link aus (10 Minuten gültig, funktioniert genau einmal). Öffne ihn auf dem Gerät, das
+angemeldet werden soll – für jedes weitere Gerät oder jeden weiteren Benutzer genauso. Angemeldete Geräte siehst und
+sperrst du unter **Menü → Konto**. Wer lieber Benutzername und Passwort im Browser nutzt (nur im Heimnetz empfohlen),
+setzt `KOMPASS_PASSWORD_LOGIN=on`.
+
+Dienste fügst du unter **Menü → Dienste** hinzu
 (oder in `./config/kompass.yaml`, siehe [`config.example/kompass.yaml`](config.example/kompass.yaml)).
 
 **Tipp:** Hänge Kompass in dasselbe Docker-Netzwerk wie deine Dienste. Dann reichen URLs wie `http://sonarr:8989`.
@@ -40,7 +51,7 @@ Als „Öffentliche URL“ trägst du ein, wie du den Dienst im Browser erreichs
 ```yaml
 services:
   kompass:
-    build: https://github.com/mmoinsen/Dashboard.git
+    build: https://github.com/NoahSeeger/Dashboard.git
     restart: unless-stopped
     ports: ["8080:8080"]
     volumes:
