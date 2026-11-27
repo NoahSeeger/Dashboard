@@ -38,6 +38,12 @@ const MIGRATIONS: string[] = [
      key TEXT PRIMARY KEY,
      value TEXT NOT NULL
    );`,
+  // One-time links that pair a device (created on the server via `kompass pair`).
+  `CREATE TABLE pair_codes (
+     code_hash TEXT PRIMARY KEY,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     expires_at INTEGER NOT NULL
+   );`,
 ];
 
 export type DB = DatabaseSync;

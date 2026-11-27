@@ -8,6 +8,8 @@ export const SESSION_COOKIE = 'kompass_session';
 /** Browsers cap cookie lifetime at 400 days; the session slides forward on use. */
 const SESSION_DAYS = 400;
 const DAY = 86_400_000;
+/** Pairing links are short-lived and work exactly once. */
+const PAIR_MINUTES = 10;
 
 export interface UserRow {
   id: number;
@@ -122,6 +124,23 @@ export class Auth {
     const refresh = now - s.last_seen > DAY;
     if (refresh) this.db.prepare('UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token_hash = ?').run(now, now + SESSION_DAYS * DAY, hash);
     return { user, refresh };
+  }
+
+  /** A one-time code (128 bit) that signs in one device as this user, see `kompass pair`. */
+  createPairCode(userId: number): string {
+    const code = randomToken(16);
+    const now = Date.now();
+    this.db.prepare('DELETE FROM pair_codes WHERE expires_at < ?').run(now);
+    this.db.prepare('INSERT INTO pair_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(code), userId, now + PAIR_MINUTES * 60_000);
+    return code;
+  }
+
+  /** Consumes the code (also when expired) and returns its user if it was still valid. */
+  redeemPairCode(code: string): UserRow | undefined {
+    const row = this.db.prepare('DELETE FROM pair_codes WHERE code_hash = ? RETURNING user_id, expires_at').get(sha256(code)) as
+      | { user_id: number; expires_at: number }
+      | undefined;
+    return row && row.expires_at >= Date.now() ? this.getUser(row.user_id) : undefined;
   }
 
   destroySession(token: string) {

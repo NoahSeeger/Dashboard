@@ -1,4 +1,4 @@
-import { ApiError, get, put } from './api.ts';
+import { ApiError, get, post, put } from './api.ts';
 import { reportError } from './report.ts';
 import { applyTheme, findTheme } from './themes.ts';
 import { autoPlace, type AppSettings, type Dashboard, type IntegrationInfo, type ServicePublic, type ServiceStatus, type UserPublic } from './types.ts';
@@ -6,6 +6,8 @@ import { autoPlace, type AppSettings, type Dashboard, type IntegrationInfo, type
 interface AppState {
   phase: 'loading' | 'setup' | 'login' | 'ready';
   user: UserPublic | null;
+  /** Shown on the sign-in screen, e.g. why a pairing link did not work. */
+  authError: string;
   settings: AppSettings | null;
   integrations: IntegrationInfo[];
   services: ServicePublic[];
@@ -23,6 +25,7 @@ interface AppState {
 export const app: AppState = $state({
   phase: 'loading',
   user: null,
+  authError: '',
   settings: null,
   integrations: [],
   services: [],
@@ -61,8 +64,22 @@ export function applyUserTheme() {
   applyTheme(findTheme(s?.theme, s?.customThemes).tokens);
 }
 
+/** Opening a link from `kompass pair` (#/pair/<code>) signs this device in. */
+async function pairFromLink() {
+  const code = app.route.slice('/pair/'.length);
+  // Drop the code from the address bar and history right away.
+  history.replaceState(null, '', location.pathname + location.search);
+  app.route = '/';
+  try {
+    await post('/auth/pair', { code });
+  } catch (e) {
+    app.authError = (e as Error).message;
+  }
+}
+
 export async function boot() {
   try {
+    if (app.route.startsWith('/pair/')) await pairFromLink();
     const state = await get<{ setupRequired: boolean; user: UserPublic | null }>('/auth/state');
     if (state.setupRequired) {
       app.phase = 'setup';

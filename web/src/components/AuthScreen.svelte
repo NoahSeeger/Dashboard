@@ -52,6 +52,7 @@
       <h1>Anmelden</h1>
       <p class="muted">Du bleibst angemeldet, bis du dich abmeldest – auch nach einem Browser-Neustart.</p>
     {/if}
+    {#if app.authError}<div class="banner bad" role="alert">{app.authError}</div>{/if}
 
     <label class="field">
       <span>Benutzername</span>

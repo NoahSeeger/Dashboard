@@ -159,3 +159,23 @@ test('without a session only the bare minimum answers; security headers are set'
   assert.equal(r.headers['x-content-type-options'], 'nosniff');
   await app.close();
 });
+
+test('pairing links sign in a device exactly once and expire', async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-pair-')), healthChecks: false });
+  const user = await ctx.auth.createUser('nowisch', 'egal-lang-1', 'Noah', true);
+
+  const code = ctx.auth.createPairCode(user.id);
+  let r = await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code } });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.json().user.username, 'nowisch');
+  assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: cookieOf(r) } })).statusCode, 200);
+
+  r = await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code } });
+  assert.equal(r.statusCode, 400, 'a link works only once');
+  assert.equal((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: {} })).statusCode, 400);
+
+  const old = ctx.auth.createPairCode(user.id);
+  ctx.db.prepare('UPDATE pair_codes SET expires_at = 0').run();
+  assert.equal((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: old } })).statusCode, 400, 'expired');
+  await app.close();
+});

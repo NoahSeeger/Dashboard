@@ -49,6 +49,18 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
     return { user: toPublicUser(user) };
   });
 
+  app.post('/auth/pair', async (req, reply) => {
+    const code = String((req.body as any)?.code ?? '');
+    const user = code ? auth.redeemPairCode(code) : undefined;
+    if (!user) {
+      log.warn('Kopplung mit ungültigem oder abgelaufenem Link', { ip: req.ip });
+      throw new Error('Der Link ist ungültig, abgelaufen oder wurde schon benutzt – erzeuge auf dem Server einen neuen');
+    }
+    log.info(`Neues Gerät für "${user.username}" gekoppelt`, { ip: req.ip, browser: req.headers['user-agent']?.slice(0, 160) });
+    setSessionCookie(req, reply, auth.createSession(user.id, req.headers['user-agent']));
+    return { user: toPublicUser(user) };
+  });
+
   app.post('/auth/logout', async (req, reply) => {
     const token = req.cookies[SESSION_COOKIE];
     if (token) auth.destroySession(token);
