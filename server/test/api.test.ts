@@ -217,3 +217,13 @@ test('devices: list own sessions and sign out a single one', async () => {
   assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: laptop } })).statusCode, 200);
   await app.close();
 });
+
+test('without password sign-in, admins create users without a password', async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-nopwuser-')), healthChecks: false });
+  const admin = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+  const r0 = await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(admin.id) } });
+  const r = await app.inject({ method: 'POST', url: '/api/users', headers: { cookie: cookieOf(r0) }, payload: { username: 'sam' } });
+  assert.equal(r.statusCode, 200);
+  assert.ok(ctx.auth.getUserByName('sam')?.password_hash.startsWith('scrypt$'));
+  await app.close();
+});

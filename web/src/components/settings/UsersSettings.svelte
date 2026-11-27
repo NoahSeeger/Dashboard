@@ -70,11 +70,15 @@
     <form id="user-form" class="form" onsubmit={save}>
       <label class="field"><span>Benutzername *</span><input class="input" name="username" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="z. B. sam…" bind:value={form.username} /></label>
       <label class="field"><span>Anzeigename</span><input class="input" name="displayName" autocomplete="off" placeholder="z. B. Sam…" bind:value={form.displayName} /></label>
-      <label class="field">
-        <span>{editing === 'new' ? 'Passwort *' : 'Neues Passwort (optional)'}</span>
-        <input class="input" type="password" name="new-password" autocomplete="new-password" required={editing === 'new'} minlength="8" bind:value={form.password} />
-        <small>Mindestens 8 Zeichen{editing !== 'new' ? ' · meldet den Benutzer überall ab' : ''}</small>
-      </label>
+      {#if app.passwordLogin}
+        <label class="field">
+          <span>{editing === 'new' ? 'Passwort *' : 'Neues Passwort (optional)'}</span>
+          <input class="input" type="password" name="new-password" autocomplete="new-password" required={editing === 'new'} minlength="8" bind:value={form.password} />
+          <small>Mindestens 8 Zeichen{editing !== 'new' ? ' · meldet den Benutzer überall ab' : ''}</small>
+        </label>
+      {:else if editing === 'new'}
+        <p class="muted">Geräte koppelst du danach auf dem Server: <code>kompass pair {form.username || '<benutzername>'}</code></p>
+      {/if}
       <label class="check"><input type="checkbox" bind:checked={form.isAdmin} /> Administrator</label>
     </form>
     {#snippet footer()}

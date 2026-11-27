@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { requireAdmin, requireUser, type AppContext } from '../app.ts';
 import { SESSION_COOKIE, clearSessionCookie, setSessionCookie, toPublicUser, validateUsername } from '../auth.ts';
-import { verifyPassword } from '../lib/crypto.ts';
+import { randomToken, verifyPassword } from '../lib/crypto.ts';
 import type { UserSettings } from '../shared/types.ts';
 import { logger } from '../lib/log.ts';
 
@@ -113,7 +113,9 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
 
   app.post('/users', { preHandler: requireAdmin }, async (req) => {
     const b = req.body as any;
-    const user = await auth.createUser(b?.username, b?.password, b?.displayName, Boolean(b?.isAdmin));
+    // Without password sign-in, new users only get devices via `kompass pair` – no password needed.
+    const password = !ctx.passwordLogin && !b?.password ? randomToken() : b?.password;
+    const user = await auth.createUser(b?.username, password, b?.displayName, Boolean(b?.isAdmin));
     log.info(`Benutzer "${user.username}" angelegt${user.is_admin ? ' (Admin)' : ''} von "${req.user!.username}"`);
     return { user: toPublicUser(user) };
   });
