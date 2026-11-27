@@ -4,11 +4,15 @@
   import type { UserPublic } from '../../lib/types.ts';
   import Glyph from '../Glyph.svelte';
   import Modal from '../Modal.svelte';
+  import DeviceList from './DeviceList.svelte';
   import PairLink from './PairLink.svelte';
 
   let users: UserPublic[] = $state([]);
   let editing: UserPublic | 'new' | null = $state(null);
   let pairing: UserPublic | null = $state(null);
+  /** Unfolded user: everything Kompass knows about them, and their devices. */
+  let openId: number | null = $state(null);
+  const date = (d: string | number) => new Date(typeof d === 'string' ? d.replace(' ', 'T') + 'Z' : d).toLocaleDateString('de-DE');
   let form = $state({ username: '', displayName: '', password: '', isAdmin: false });
 
   async function load() {
@@ -58,22 +62,38 @@
 
 <ul class="list card">
   {#each users as u (u.id)}
-    <li class="item">
-      <span class="avatar">{u.displayName.slice(0, 1).toUpperCase()}</span>
-      <div class="info">
-        <div class="name">{u.displayName} {#if u.isAdmin}<span class="chip">Admin</span>{/if}{#if u.id === app.user?.id}<span class="chip">Du</span>{/if}</div>
-        <div class="muted sub">
-          @{u.username} · {u.devices ? `${u.devices} ${u.devices === 1 ? 'Gerät' : 'Geräte'}` : 'kein Gerät gekoppelt'}{#if u.lastSeen} · zuletzt aktiv {new Date(u.lastSeen).toLocaleDateString('de-DE')}{/if}
+    <li>
+      <div class="item">
+        <button class="icon-btn" aria-expanded={openId === u.id} aria-label="Details zu {u.username}" onclick={() => (openId = openId === u.id ? null : u.id)}>
+          <Glyph name={openId === u.id ? 'chevronDown' : 'chevronRight'} size={17} />
+        </button>
+        <span class="avatar">{u.displayName.slice(0, 1).toUpperCase()}</span>
+        <div class="info">
+          <div class="name">{u.displayName} {#if u.isAdmin}<span class="chip">Admin</span>{/if}{#if u.id === app.user?.id}<span class="chip">Du</span>{/if}</div>
+          <div class="muted sub">
+            @{u.username} · {u.devices ? `${u.devices} ${u.devices === 1 ? 'Gerät' : 'Geräte'}` : 'kein Gerät gekoppelt'}{#if u.lastSeen} · zuletzt aktiv {date(u.lastSeen)}{/if}
+          </div>
         </div>
+        <button class="icon-btn" aria-label="Gerät für {u.username} koppeln" title="Gerät koppeln" onclick={() => (pairing = u)}><Glyph name="link" size={17} /></button>
+        <button class="icon-btn" aria-label="{u.username} bearbeiten" onclick={() => open(u)}><Glyph name="edit" size={17} /></button>
+        <button class="icon-btn" aria-label="{u.username} löschen" disabled={u.id === app.user?.id} onclick={() => remove(u)}><Glyph name="trash" size={17} /></button>
       </div>
-      <button class="icon-btn" aria-label="Gerät für {u.username} koppeln" title="Gerät koppeln" onclick={() => (pairing = u)}><Glyph name="link" size={17} /></button>
-      <button class="icon-btn" aria-label="{u.username} bearbeiten" onclick={() => open(u)}><Glyph name="edit" size={17} /></button>
-      <button class="icon-btn" aria-label="{u.username} löschen" disabled={u.id === app.user?.id} onclick={() => remove(u)}><Glyph name="trash" size={17} /></button>
+      {#if openId === u.id}
+        <div class="details">
+          <dl>
+            <dt>Rolle</dt><dd>{u.isAdmin ? 'Administrator – verwaltet Dienste, Benutzer, Einstellungen' : 'Benutzer – eigenes Dashboard und Theme'}</dd>
+            <dt>Angelegt</dt><dd>{date(u.createdAt)}</dd>
+            <dt>Zuletzt aktiv</dt><dd>{u.lastSeen ? date(u.lastSeen) : '–'}</dd>
+          </dl>
+          <h4>Geräte</h4>
+          <DeviceList base="/users/{u.id}/sessions" onchange={(n) => (u.devices = n)} />
+        </div>
+      {/if}
     </li>
   {/each}
 </ul>
 
-{#if pairing}<PairLink user={pairing} onclose={() => (pairing = null)} />{/if}
+{#if pairing}<PairLink user={pairing} onclose={() => ((pairing = null), load())} />{/if}
 
 {#if editing}
   <Modal title={editing === 'new' ? 'Benutzer anlegen' : `${editing.username} bearbeiten`} onclose={() => (editing = null)} width={480}>
@@ -116,6 +136,35 @@
   }
   .item:hover {
     background: var(--surface-2);
+  }
+  .details {
+    padding: 4px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 14px;
+  }
+  @media (min-width: 640px) {
+    .details {
+      padding-left: 100px; /* lined up with the name, past chevron and avatar */
+    }
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    margin: 0;
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+  }
+  h4 {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--muted);
   }
   .avatar {
     width: 38px;

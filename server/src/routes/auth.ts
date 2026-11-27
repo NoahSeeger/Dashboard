@@ -155,6 +155,18 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
     return auth.createPairLink(user.id);
   });
 
+  // An admin sees and signs out any user's devices (e.g. a family member's lost phone).
+  app.get('/users/:id/sessions', { preHandler: requireAdmin }, async (req) => ({
+    sessions: auth.listSessions(Number((req.params as any).id), req.cookies[SESSION_COOKIE]),
+  }));
+
+  app.delete('/users/:id/sessions/:sid', { preHandler: requireAdmin }, async (req) => {
+    const { id, sid } = req.params as any;
+    if (!auth.destroySessionById(Number(id), String(sid))) throw new Error('Gerät nicht gefunden');
+    log.info(`"${req.user!.username}" hat ein Gerät von Benutzer ${id} abgemeldet`);
+    return { ok: true };
+  });
+
   app.post('/pair-status', { preHandler: requireAdmin }, async (req) => auth.pairStatus(String((req.body as any)?.code ?? '')));
 
   app.delete('/users/:id', { preHandler: requireAdmin }, async (req) => {

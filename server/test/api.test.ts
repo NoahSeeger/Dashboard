@@ -291,3 +291,20 @@ test('service status remembers since when it is unreachable', async () => {
   assert.equal(second.since, first.since, 'still the moment it went down');
   await app.close();
 });
+
+test("admins see and sign out other users' devices, others cannot", async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-admindev-')), healthChecks: false });
+  const admin = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+  const sam = await ctx.auth.createUser('sam', 'egal-lang-1', '', false);
+  const pair = async (id: number) => cookieOf(await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(id) } }));
+  const adminCookie = await pair(admin.id);
+  const samCookie = await pair(sam.id);
+
+  const list = (await app.inject({ url: `/api/users/${sam.id}/sessions`, headers: { cookie: adminCookie } })).json().sessions;
+  assert.equal(list.length, 1);
+  assert.equal((await app.inject({ url: `/api/users/${admin.id}/sessions`, headers: { cookie: samCookie } })).statusCode, 403);
+
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/users/${sam.id}/sessions/${list[0].id}`, headers: { cookie: adminCookie } })).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: samCookie } })).statusCode, 401, 'lost phone is signed out');
+  await app.close();
+});
