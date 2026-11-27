@@ -249,3 +249,12 @@ test('admins can create pairing links in the UI, regular users cannot', async ()
   assert.equal(r.json().user.username, 'sam');
   await app.close();
 });
+
+test('place search needs a session and ignores too short queries', async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-geo-')), healthChecks: false });
+  assert.equal((await app.inject({ url: '/api/geocode?q=Stuttgart' })).statusCode, 401);
+  const u = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+  const cookie = cookieOf(await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(u.id) } }));
+  assert.deepEqual((await app.inject({ url: '/api/geocode?q=S', headers: { cookie } })).json(), { places: [] });
+  await app.close();
+});

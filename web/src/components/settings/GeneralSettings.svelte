@@ -4,6 +4,7 @@
   import type { SearchEngine } from '../../lib/types.ts';
   import { warnOnUnload } from '../../lib/unsaved.ts';
   import Glyph from '../Glyph.svelte';
+  import PlaceSearch from '../PlaceSearch.svelte';
   import AiSettings from './AiSettings.svelte';
 
   const s = app.settings!;
@@ -45,6 +46,7 @@
   <div class="card section">
     <h3>Dashboard</h3>
     <label class="field"><span>Titel</span><input class="input" name="title" autocomplete="off" placeholder="z. B. Kompass…" bind:value={title} /></label>
+    <PlaceSearch onpick={(p) => ((place = p.name), (lat = String(p.latitude)), (lon = String(p.longitude)))} />
     <div class="form-grid">
       <label class="field"><span>Standard-Ort für Wetter</span><input class="input" name="place" autocomplete="off" placeholder="z. B. Berlin…" bind:value={place} /></label>
       <label class="field"><span>Breitengrad</span><input class="input" name="latitude" type="number" step="any" min="-90" max="90" inputmode="decimal" autocomplete="off" placeholder="z. B. 52.52…" bind:value={lat} /></label>

@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
+import { fetch } from 'undici';
 import { requireAdmin, requireUser, type AppContext } from '../app.ts';
 import { toPublicUser } from '../auth.ts';
 import { DEFAULT_SETTINGS } from '../config.ts';
@@ -113,6 +114,24 @@ export const dashboardRoutes = (ctx: AppContext) => async (app: FastifyInstance)
   });
 
   app.get('/settings', { preHandler: requireUser }, async () => ({ settings: effectiveSettings(ctx) }));
+
+  /** Place search for the weather (Open-Meteo geocoding, free, no key): "Stuttgart" → candidates with coordinates. */
+  app.get('/geocode', { preHandler: requireUser }, async (req) => {
+    const q = String((req.query as any).q ?? '').trim().slice(0, 80);
+    if (q.length < 2) return { places: [] };
+    const url = `https://geocoding-api.open-meteo.com/v1/search?count=6&language=de&format=json&name=${encodeURIComponent(q)}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`Ortssuche nicht erreichbar (HTTP ${res.status})`);
+    const data = (await res.json()) as { results?: any[] };
+    return {
+      places: (data.results ?? []).map((r) => ({
+        name: String(r.name),
+        region: [r.admin1, r.country].filter(Boolean).join(', '),
+        latitude: Number(r.latitude),
+        longitude: Number(r.longitude),
+      })),
+    };
+  });
 
   app.put('/settings', { preHandler: requireAdmin }, async (req) => {
     const b = (req.body as any)?.settings ?? {};

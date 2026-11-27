@@ -4,6 +4,7 @@
   import { app, integration, navigate, toast } from '../lib/store.svelte.ts';
   import type { WidgetInstance } from '../lib/types.ts';
   import FieldInput from './FieldInput.svelte';
+  import PlaceSearch from './PlaceSearch.svelte';
   import Icon from './Icon.svelte';
   import Modal from './Modal.svelte';
 
@@ -121,6 +122,9 @@
             {#if ![3, 4, 6, 8, 12].includes(width)}<option value={width}>{width} von 12 Spalten</option>{/if}
           </select>
         </label>
+        {#if winfo.options.some((f) => f.key === 'latitude') && winfo.options.some((f) => f.key === 'longitude')}
+          <PlaceSearch onpick={(p) => Object.assign(options, { name: p.name, latitude: p.latitude, longitude: p.longitude })} />
+        {/if}
         {#each winfo.options as f (f.key)}
           <FieldInput field={f} bind:value={options[f.key]} serviceId={source.builtin ? undefined : source.service} />
         {/each}
