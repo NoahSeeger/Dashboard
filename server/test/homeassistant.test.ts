@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildApp } from '../src/app.ts';
+
+const STATES = [
+  {
+    entity_id: 'light.schlafzimmer_hauptlampe',
+    state: 'on',
+    attributes: {
+      friendly_name: 'Schlafzimmer Hauptlampe',
+      brightness: 128,
+      supported_color_modes: ['color_temp', 'hs'],
+      min_color_temp_kelvin: 2500,
+      max_color_temp_kelvin: 6500,
+      effect_list: ['Aurora', 'Kerze'],
+    },
+  },
+  { entity_id: 'light.flur', state: 'off', attributes: { friendly_name: 'Flur', supported_color_modes: ['onoff'] } },
+  { entity_id: 'select.hauptlampe_voreinstellung', state: 'Lesen', attributes: { friendly_name: 'Hauptlampe Voreinstellung', options: ['Lesen', 'Entspannen'] } },
+];
+
+/** Answers /api/states and records every service call. */
+function fakeHomeAssistant(): Promise<{ port: number; calls: { path: string; body: any }[]; close: () => void }> {
+  const calls: { path: string; body: any }[] = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (req.url === '/api/states') return res.end(JSON.stringify(STATES));
+      if (req.url?.startsWith('/api/services/')) calls.push({ path: req.url, body: JSON.parse(raw || '{}') });
+      res.end('[]');
+    });
+  });
+  return new Promise((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve({ port: (server.address() as AddressInfo).port, calls, close: () => server.close() })),
+  );
+}
+
+test('Home Assistant: controls come from what each entity supports', async () => {
+  const ha = await fakeHomeAssistant();
+  const dir = mkdtempSync(join(tmpdir(), 'kompass-ha-'));
+  writeFileSync(join(dir, 'kompass.yaml'), `services:\n  - { id: ha, type: homeassistant, url: "http://127.0.0.1:${ha.port}", token: "t" }\n`);
+  const { app, ctx } = await buildApp({ configDir: dir, healthChecks: false });
+  try {
+    const u = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+    const cookie = String((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(u.id) } })).headers['set-cookie']).split(';')[0];
+    const search = async (q: string) =>
+      (await app.inject({ url: `/api/search?q=${encodeURIComponent(q)}`, headers: { cookie } })).body
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+        .flatMap((e) => (e.type === 'results' ? e.results : []));
+
+    const lamp = (await search('hauptlampe')).find((r: any) => r.id === 'ha:light.schlafzimmer_hauptlampe');
+    const rows = lamp.toggle.choices.map((c: any) => c.label);
+    assert.deepEqual(rows, ['Farbe', 'Weißton', 'Effekt']);
+    const white = lamp.toggle.choices[1].options.map((o: any) => Number(o.value));
+    assert.equal(Math.min(...white), 2700);
+    assert.equal(lamp.toggle.choices[2].options[1].value, 'Kerze');
+
+    const flur = (await search('flur')).find((r: any) => r.id === 'ha:light.flur');
+    assert.equal(flur.toggle.choices, undefined, 'on/off lights get no colour buttons');
+
+    const preset = (await search('voreinstellung')).find((r: any) => r.id === 'ha:select.hauptlampe_voreinstellung');
+    assert.deepEqual(preset.toggle.choices[0].options.map((o: any) => o.value), ['Lesen', 'Entspannen']);
+
+    const act = async (params: Record<string, unknown>) =>
+      (await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'ha', action: 'set', params } })).json();
+    assert.equal((await act({ entity_id: 'light.schlafzimmer_hauptlampe', attr: 'color_name', value: 'red' })).ok, true);
+    assert.equal((await act({ entity_id: 'select.hauptlampe_voreinstellung', attr: 'option', value: 'Entspannen' })).ok, true);
+    assert.equal((await act({ entity_id: 'light.flur', attr: 'hvac_mode', value: 'heat' })).ok, false, 'attribute must fit the entity');
+    assert.deepEqual(ha.calls, [
+      { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe', color_name: 'red' } },
+      { path: '/api/services/select/select_option', body: { entity_id: 'select.hauptlampe_voreinstellung', option: 'Entspannen' } },
+    ]);
+  } finally {
+    await app.close();
+    ha.close();
+  }
+});

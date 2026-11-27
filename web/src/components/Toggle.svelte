@@ -2,7 +2,8 @@
   import { rangeFill } from '../lib/actions.ts';
   import { runAction } from '../lib/api.ts';
   import { toast } from '../lib/store.svelte.ts';
-  import type { ToggleItem } from '../lib/types.ts';
+  import type { ChoiceRow, ToggleItem } from '../lib/types.ts';
+  import Glyph from './Glyph.svelte';
 
   let { item, onchange, compact = false }: { item: ToggleItem; onchange?: () => void; compact?: boolean } = $props();
 
@@ -11,6 +12,9 @@
   let level = $state(0);
   let busy = $state(false);
   let dragging = false;
+  // Colour, white tone, effect … stay folded away so widgets with many lights remain calm.
+  let expanded = $state(false);
+  let chosen: Record<string, string> = $state({});
   $effect(() => {
     on = item.on;
     if (!dragging) level = item.slider?.value ?? 0;
@@ -37,6 +41,18 @@
     }
   }
 
+  async function choose(row: ChoiceRow, value: string) {
+    chosen[row.label] = value;
+    try {
+      const r = await runAction(row.action, { value });
+      if (!r.ok) toast(r.message ?? 'Fehlgeschlagen', 'bad');
+      else if (item.action) on = true;
+      setTimeout(() => onchange?.(), 400);
+    } catch (e) {
+      toast((e as Error).message, 'bad');
+    }
+  }
+
   async function slide() {
     dragging = false;
     if (!item.slider) return;
@@ -57,6 +73,11 @@
       <div class="title clamp-2" title={item.title}>{item.title}</div>
       {#if item.subtitle}<div class="sub" title={item.subtitle}>{item.subtitle}</div>{/if}
     </div>
+    {#if item.choices && !item.readonly}
+      <button class="icon-btn more" aria-expanded={expanded} aria-label="{item.title}: weitere Einstellungen" title="Farbe & mehr" onclick={() => (expanded = !expanded)}>
+        <Glyph name="palette" size={16} />
+      </button>
+    {/if}
     {#if item.action && !item.readonly}
       <button class="switch" role="switch" aria-checked={on} aria-label="{item.title} {on ? 'ausschalten' : 'einschalten'}" onclick={flip} disabled={busy}>
         <span class="knob"></span>
@@ -79,9 +100,61 @@
       <span class="val">{level.toLocaleString('de-DE')}<small>{unit}</small></span>
     </div>
   {/if}
+  {#if expanded}
+    {#each item.choices ?? [] as row (row.label)}
+      <div class="choices" role="group" aria-label="{item.title}: {row.label}">
+        <span class="choice-label">{row.label}</span>
+        {#each row.options as o (o.value)}
+          {@const active = (chosen[row.label] ?? row.value) === o.value}
+          {#if o.swatch}
+            <button class="swatch" class:active style:background={o.swatch} aria-label={o.label} aria-pressed={active} title={o.label} onclick={() => choose(row, o.value)}></button>
+          {:else}
+            <button class="chip" class:active aria-pressed={active} onclick={() => choose(row, o.value)}>{o.label}</button>
+          {/if}
+        {/each}
+      </div>
+    {/each}
+  {/if}
 </div>
 
 <style>
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .choice-label {
+    font-size: 12px;
+    color: var(--muted);
+    min-width: 64px;
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--text) 15%, transparent);
+    cursor: pointer;
+    padding: 0;
+  }
+  .chip {
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .swatch.active,
+  .chip.active {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .more {
+    margin-left: auto;
+  }
   .toggle {
     padding: calc(12px * var(--space)) 14px;
     border-radius: var(--radius-sm);

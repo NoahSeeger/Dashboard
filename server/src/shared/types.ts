@@ -56,7 +56,18 @@ export interface ToggleItem {
   action?: ActionRef;
   /** Optional slider (e.g. brightness). The value is passed as params.value. */
   slider?: { value: number; min: number; max: number; unit?: string; action: ActionRef };
+  /** Further settings as buttons (colour, white tone, effect, mode …). The option's value is passed as params.value. */
+  choices?: ChoiceRow[];
   readonly?: boolean;
+}
+
+export interface ChoiceRow {
+  label: string;
+  /** Currently active option, if known. */
+  value?: string;
+  /** swatch = CSS colour: shown as a colour dot instead of text. */
+  options: { label: string; value: string; swatch?: string }[];
+  action: ActionRef;
 }
 
 export interface PosterItem {

@@ -1,7 +1,7 @@
 import { defineIntegration } from './types.ts';
 import type { Context } from './types.ts';
 import { bestScore, normalize } from '../lib/match.ts';
-import type { ActionRef, FieldDef, SearchResult, StatItem, ToggleItem } from '../shared/types.ts';
+import type { ActionRef, ChoiceRow, FieldDef, SearchResult, StatItem, ToggleItem } from '../shared/types.ts';
 
 /** Words people type in German/English, mapped to Home Assistant domains. */
 const DOMAIN_ALIASES: Record<string, string[]> = {
@@ -21,7 +21,27 @@ const DOMAIN_ALIASES: Record<string, string[]> = {
 };
 
 const TOGGLEABLE = new Set(['light', 'switch', 'fan', 'input_boolean', 'automation', 'media_player', 'climate', 'cover', 'lock', 'vacuum']);
-const SEARCHABLE = new Set([...TOGGLEABLE, 'scene', 'script', 'sensor', 'binary_sensor', 'person', 'button', 'input_button']);
+/** No on/off, but a list of options (e.g. Tapo "Lichtvoreinstellung"). */
+const CHOOSABLE = new Set(['select', 'input_select']);
+const SEARCHABLE = new Set([...TOGGLEABLE, ...CHOOSABLE, 'scene', 'script', 'sensor', 'binary_sensor', 'person', 'button', 'input_button']);
+
+/** Colours offered for colour lights; values are CSS colour names, which HA's light.turn_on understands (color_name). */
+const COLORS = [
+  ['Rot', 'red'],
+  ['Orange', 'orange'],
+  ['Gelb', 'gold'],
+  ['Grün', 'limegreen'],
+  ['Türkis', 'turquoise'],
+  ['Blau', 'blue'],
+  ['Lila', 'purple'],
+  ['Pink', 'hotpink'],
+].map(([label, value]) => ({ label, value, swatch: value }));
+const WHITE_TONES: [string, number][] = [
+  ['Warm', 2700],
+  ['Neutral', 4000],
+  ['Kalt', 6500],
+];
+const HVAC_LABEL: Record<string, string> = { off: 'Aus', heat: 'Heizen', cool: 'Kühlen', heat_cool: 'Auto', auto: 'Auto', dry: 'Entfeuchten', fan_only: 'Lüften' };
 
 const DOMAIN_LABEL: Record<string, string> = {
   light: 'Licht',
@@ -126,6 +146,7 @@ function toToggle(ctx: Context, e: any): ToggleItem {
       action: { service: ctx.service.id, action: 'brightness', params: { entity_id: e.entity_id }, label: 'Helligkeit' },
     };
   }
+  item.choices = choicesFor(ctx, e);
   if (d === 'climate' && a.temperature != null) {
     item.slider = {
       value: a.temperature,
@@ -145,6 +166,38 @@ function toToggle(ctx: Context, e: any): ToggleItem {
     };
   }
   return item;
+}
+
+/** Extra controls derived from what the entity reports it supports – no per-device code. */
+function choicesFor(ctx: Context, e: any): ChoiceRow[] | undefined {
+  const d = domainOf(e.entity_id);
+  const a = e.attributes ?? {};
+  const set = (attr: string, label: string): ActionRef => ({ service: ctx.service.id, action: 'set', params: { entity_id: e.entity_id, attr }, label });
+  const rows: ChoiceRow[] = [];
+  if (d === 'light') {
+    const modes: string[] = a.supported_color_modes ?? [];
+    if (modes.some((m) => ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'].includes(m))) rows.push({ label: 'Farbe', options: COLORS, action: set('color_name', 'Farbe') });
+    if (modes.includes('color_temp')) {
+      const min = a.min_color_temp_kelvin ?? 2000;
+      const max = a.max_color_temp_kelvin ?? 6500;
+      const options = WHITE_TONES.map(([label, k]) => ({ label, value: String(Math.min(Math.max(k, min), max)) }));
+      rows.push({ label: 'Weißton', options, action: set('color_temp_kelvin', 'Weißton') });
+    }
+    const effects: string[] = a.effect_list ?? [];
+    if (effects.length && effects.length <= 20) rows.push({ label: 'Effekt', value: a.effect, options: effects.map((x) => ({ label: x, value: x })), action: set('effect', 'Effekt') });
+  }
+  if (d === 'climate' && (a.hvac_modes ?? []).length > 1) {
+    rows.push({ label: 'Modus', value: e.state, options: a.hvac_modes.map((m: string) => ({ label: HVAC_LABEL[m] ?? m, value: m })), action: set('hvac_mode', 'Modus') });
+  }
+  if (CHOOSABLE.has(d) && (a.options ?? []).length) {
+    rows.push({ label: 'Auswahl', value: e.state, options: a.options.map((o: string) => ({ label: o, value: o })), action: set('option', 'Auswahl') });
+  }
+  return rows.length ? rows : undefined;
+}
+
+/** Entities with only options (select) still get a control row in search and widgets. */
+function toChoice(ctx: Context, e: any): ToggleItem {
+  return { title: e.attributes?.friendly_name ?? e.entity_id, subtitle: stateText(e), on: false, choices: choicesFor(ctx, e), readonly: e.state === 'unavailable' };
 }
 
 const SENSOR_DOMAINS = ['sensor', 'binary_sensor', 'person', 'weather', 'sun', 'device_tracker'];
@@ -366,7 +419,7 @@ export default defineIntegration({
         kind: 'entity',
         score,
         url: ctx.link(`/config/entities?search=${encodeURIComponent(e.entity_id)}`),
-        toggle: action && TOGGLEABLE.has(d) ? toToggle(ctx, e) : undefined,
+        toggle: action && TOGGLEABLE.has(d) ? toToggle(ctx, e) : CHOOSABLE.has(d) ? toChoice(ctx, e) : undefined,
         actions: action && !TOGGLEABLE.has(d) ? [action] : undefined,
       });
     }
@@ -398,6 +451,20 @@ export default defineIntegration({
     },
     async temperature(ctx, p) {
       await callService(ctx, 'climate', 'set_temperature', { entity_id: p.entity_id, temperature: Number(p.value) });
+      return { ok: true };
+    },
+    /** Generic setter for the choice rows; only these attributes, each mapped to its HA service. */
+    async set(ctx, p) {
+      const id = String(p.entity_id);
+      const d = domainOf(id);
+      const v = String(p.value ?? '');
+      if (!v) throw new Error('Kein Wert');
+      if (p.attr === 'color_name' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, color_name: v });
+      else if (p.attr === 'color_temp_kelvin' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, color_temp_kelvin: Number(v) });
+      else if (p.attr === 'effect' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, effect: v });
+      else if (p.attr === 'hvac_mode' && d === 'climate') await callService(ctx, 'climate', 'set_hvac_mode', { entity_id: id, hvac_mode: v });
+      else if (p.attr === 'option' && CHOOSABLE.has(d)) await callService(ctx, d, 'select_option', { entity_id: id, option: v });
+      else throw new Error('Diese Einstellung gibt es hier nicht');
       return { ok: true };
     },
     async position(ctx, p) {
