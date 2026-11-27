@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { get, onServiceChanged, post, runAction, streamSearch } from '../lib/api.ts';
+  import { get, onServiceChanged, post, streamSearch } from '../lib/api.ts';
   import { addPage, app, integration, navigate, openUrl, requestAdd, saveUserSettings, toast } from '../lib/store.svelte.ts';
   import { PRESETS } from '../lib/themes.ts';
   import { CATEGORY_BANGS, calculate, looksLikeUrl, parseQuery, webIntent, type SearchResult } from '../lib/types.ts';
@@ -18,6 +18,8 @@
     hint?: string;
     iconLabel?: string;
   }
+  /** Device rows in the results; Enter uses their own switch logic. */
+  let toggles: Record<string, ReturnType<typeof Toggle> | undefined> = $state({});
   interface ProviderState {
     name: string;
     icon: string;
@@ -363,17 +365,7 @@
       return;
     }
     if (it.toggle?.action) {
-      const t = it.toggle;
-      const want = !t.on;
-      t.on = want;
-      runAction(t.action!, { on: want })
-        .then((r) => {
-          if (!r.ok) {
-            t.on = !want;
-            toast(r.message ?? 'Fehlgeschlagen', 'bad');
-          }
-        })
-        .catch((e) => ((t.on = !want), toast(e.message, 'bad')));
+      toggles[it.id]?.flip();
       return;
     }
     if (it.url) {
@@ -527,7 +519,7 @@
                   <span class="lead glyph"><Glyph name={it.glyph ?? (it.kind === 'web' ? 'globe' : 'box')} /></span>
                 {/if}
                 {#if it.toggle}
-                  <div class="toggle-wrap"><Toggle item={it.toggle} compact open={selected?.id === it.id} /></div>
+                  <div class="toggle-wrap"><Toggle bind:this={toggles[it.id]} item={it.toggle} compact open={selected?.id === it.id} /></div>
                   {#if selected?.id === it.id && it.toggle.action && !it.toggle.readonly}<span class="kbd">↵&nbsp;schalten</span>{/if}
                 {:else}
                   <div class="main">

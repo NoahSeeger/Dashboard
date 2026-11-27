@@ -20,55 +20,94 @@
   let color = $state('');
   let kelvin = $state(0);
   let chosen: Record<string, string> = $state({});
+
+  // What the user just set is kept until the device reports it, so a refresh that still carries the
+  // old value (devices take a few seconds to report back) cannot make the control jump back and forth.
+  // If the device has not confirmed within HOLD_MS, its reported state wins again.
+  const HOLD_MS = 10_000;
+  type Values = { on: boolean; level: number; color: string; kelvin: number };
+  let pending: Partial<Values> & { at?: number } = {}; // plain object on purpose: not reactive
+  let holdExpired = $state(0);
+  function hold(values: Partial<Values>) {
+    pending = { ...pending, ...values, at: Date.now() };
+    setTimeout(() => holdExpired++, HOLD_MS + 50);
+  }
+  /** Devices round colours a little (HA converts to hue/saturation and back). */
+  const sameColor = (a: string, b: string) => {
+    if (!a || !b) return a === b;
+    const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+    return [0, 1, 2].every((i) => Math.abs(ch(a, i) - ch(b, i)) <= 16);
+  };
+  const confirmed = (key: keyof Values, real: Values[typeof key]) => {
+    const want = pending[key];
+    if (want === undefined) return real;
+    const close =
+      key === 'color' ? sameColor(String(want), String(real)) : typeof want === 'number' ? Math.abs(want - Number(real)) <= (key === 'kelvin' ? 60 : 1) : want === real;
+    if (close || Date.now() - (pending.at ?? 0) > HOLD_MS) {
+      delete pending[key];
+      return real;
+    }
+    return want;
+  };
   $effect(() => {
-    on = item.on;
-    if (!dragging) level = item.slider?.value ?? 0;
-    color = item.color?.value ?? '';
-    kelvin = item.kelvin?.value ?? Math.round(((item.kelvin?.min ?? 0) + (item.kelvin?.max ?? 0)) / 2);
+    void holdExpired;
+    on = confirmed('on', item.on) as boolean;
+    if (!dragging) level = confirmed('level', item.slider?.value ?? 0) as number;
+    color = confirmed('color', item.color?.value ?? '') as string;
+    kelvin = confirmed('kelvin', item.kelvin?.value ?? Math.round(((item.kelvin?.min ?? 0) + (item.kelvin?.max ?? 0)) / 2)) as number;
   });
 
   const unit = $derived(item.slider?.unit === '%' ? '%' : (item.slider?.unit ?? ''));
 
-  async function flip() {
+  /** Also used by the search for Enter, so there is only one way to switch. */
+  export async function flip() {
     if (!item.action || item.readonly || busy) return;
     busy = true;
     // Send the wanted state, not "toggle"; the real state comes back via the refresh after every action.
     const want = !on;
     on = want;
+    hold({ on: want });
     try {
       const r = await runAction(item.action, { on: want });
-      if (!r.ok) {
-        on = !want;
-        toast(r.message ?? 'Fehlgeschlagen', 'bad');
-      } else if (r.message) toast(r.message, 'ok');
+      if (!r.ok) fail(r.message);
+      else if (r.message) toast(r.message, 'ok');
     } catch (e) {
-      on = !want;
-      toast((e as Error).message, 'bad');
+      fail((e as Error).message);
     } finally {
       busy = false;
     }
   }
 
+  /** A failed call: forget what was held and show the device's state again. */
+  function fail(message?: string) {
+    pending = {};
+    holdExpired++;
+    toast(message ?? 'Fehlgeschlagen', 'bad');
+  }
+
   /** Colour, white tone and choices: setting any of them also switches the device on. */
-  async function apply(action: ActionRef, value: string | number) {
+  async function apply(action: ActionRef, value: string | number, held: Partial<Values> = {}) {
+    if (item.action) on = true;
+    hold({ ...held, ...(item.action ? { on: true } : {}) });
     try {
       const r = await runAction(action, { value });
-      if (!r.ok) toast(r.message ?? 'Fehlgeschlagen', 'bad');
-      else if (item.action) on = true;
+      if (!r.ok) fail(r.message);
     } catch (e) {
-      toast((e as Error).message, 'bad');
+      fail((e as Error).message);
     }
   }
 
   async function slide() {
     dragging = false;
     if (!item.slider) return;
+    const isPercent = item.slider.unit === '%';
+    if (isPercent) on = level > 0;
+    hold({ level, ...(isPercent ? { on: level > 0 } : {}) });
     try {
       const r = await runAction(item.slider.action, { value: level });
-      if (!r.ok) toast(r.message ?? 'Fehlgeschlagen', 'bad');
-      if (item.slider.unit === '%') on = level > 0;
+      if (!r.ok) fail(r.message);
     } catch (e) {
-      toast((e as Error).message, 'bad');
+      fail((e as Error).message);
     }
   }
 </script>
@@ -114,10 +153,10 @@
         <div class="row" role="group" aria-label="{item.title}: Farbe">
           <span class="label">Farbe</span>
           {#each c.presets as p (p.value)}
-            <button class="swatch" class:active={color === p.value} style:background={p.value} aria-label={p.label} aria-pressed={color === p.value} title={p.label} onclick={() => ((color = p.value), apply(c.action, p.value))}></button>
+            <button class="swatch" class:active={sameColor(color, p.value)} style:background={p.value} aria-label={p.label} aria-pressed={sameColor(color, p.value)} title={p.label} onclick={() => ((color = p.value), apply(c.action, p.value, { color: p.value }))}></button>
           {/each}
           <label class="picker" title="Eigene Farbe">
-            <input type="color" value={color || '#ffffff'} aria-label="{item.title}: eigene Farbe" onchange={(e) => ((color = e.currentTarget.value), apply(c.action, color))} />
+            <input type="color" value={color || '#ffffff'} aria-label="{item.title}: eigene Farbe" onchange={(e) => ((color = e.currentTarget.value), apply(c.action, color, { color }))} />
           </label>
         </div>
       {/if}
@@ -132,7 +171,7 @@
             max={k.max}
             step={100}
             bind:value={kelvin}
-            onchange={() => ((color = ''), apply(k.action, kelvin))}
+            onchange={() => ((color = ''), apply(k.action, kelvin, { kelvin, color: '' }))}
             aria-label="{item.title}: Weißton in Kelvin"
           />
           <span class="val">{kelvin.toLocaleString('de-DE')}<small> K</small></span>
