@@ -108,7 +108,8 @@ function toggleAction(ctx: Context, e: any): ActionRef | undefined {
     return { service: ctx.service.id, action: 'activate', params: { entity_id: e.entity_id }, label: 'Ausführen', tone: 'accent' };
   }
   if (!TOGGLEABLE.has(d)) return undefined;
-  return { service: ctx.service.id, action: 'toggle', params: { entity_id: e.entity_id }, label: isOn(e) ? 'Ausschalten' : 'Einschalten' };
+  // The UI sends the wanted state (params.on), never "toggle": fast clicks cannot end up inverted.
+  return { service: ctx.service.id, action: 'power', params: { entity_id: e.entity_id }, label: isOn(e) ? 'Ausschalten' : 'Einschalten' };
 }
 
 function toToggle(ctx: Context, e: any): ToggleItem {
@@ -469,17 +470,6 @@ export default defineIntegration({
   },
 
   actions: {
-    async toggle(ctx, p) {
-      const id = String(p.entity_id);
-      const d = domainOf(id);
-      const e = (await states(ctx, true)).find((s) => s.entity_id === id);
-      if (d === 'cover') await callService(ctx, 'cover', 'toggle', { entity_id: id });
-      else if (d === 'lock') await callService(ctx, 'lock', e && isOn(e) ? 'unlock' : 'lock', { entity_id: id });
-      else if (d === 'vacuum') await callService(ctx, 'vacuum', e && isOn(e) ? 'return_to_base' : 'start', { entity_id: id });
-      else if (d === 'climate' || d === 'media_player') await callService(ctx, d, e && isOn(e) ? 'turn_off' : 'turn_on', { entity_id: id });
-      else await callService(ctx, d === 'automation' ? 'automation' : 'homeassistant', 'toggle', { entity_id: id });
-      return { ok: true };
-    },
     /** Hands a sentence to HA's conversation agent (text only, no speech add-ons needed) and returns its reply. */
     async assist(ctx, p) {
       const r = await ctx.http.post<any>('/api/conversation/process', { text: String(p.text ?? '').slice(0, 300), language: 'de' });
@@ -487,12 +477,18 @@ export default defineIntegration({
       const reply = r?.response?.speech?.plain?.speech || 'Erledigt';
       return { ok: r?.response?.response_type !== 'error', message: reply };
     },
-    /** Explicit on/off (toggle would flip a lamp that is already on). */
+    /** Switch to a wanted state; without params.on it flips the current (fresh) state. */
     async power(ctx, p) {
       const id = String(p.entity_id);
       const d = domainOf(id);
       if (!TOGGLEABLE.has(d)) throw new Error('Lässt sich nicht schalten');
-      const service = d === 'cover' ? (p.on ? 'open_cover' : 'close_cover') : d === 'lock' ? (p.on ? 'lock' : 'unlock') : p.on ? 'turn_on' : 'turn_off';
+      let on = p.on;
+      if (typeof on !== 'boolean') {
+        const e = (await states(ctx, true)).find((s) => s.entity_id === id);
+        on = !(e && isOn(e));
+      }
+      const service =
+        d === 'cover' ? (on ? 'open_cover' : 'close_cover') : d === 'lock' ? (on ? 'lock' : 'unlock') : d === 'vacuum' ? (on ? 'start' : 'return_to_base') : on ? 'turn_on' : 'turn_off';
       await callService(ctx, d, service, { entity_id: id });
       return { ok: true };
     },

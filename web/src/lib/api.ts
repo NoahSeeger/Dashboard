@@ -30,8 +30,25 @@ export const post = <T = any>(path: string, body: unknown = {}) => api<T>(path, 
 export const put = <T = any>(path: string, body: unknown = {}) => api<T>(path, { method: 'PUT', body });
 export const del = <T = any>(path: string) => api<T>(path, { method: 'DELETE' });
 
-/** Fired after every action, so all widgets of that service refresh – not only the one clicked. */
-export const SERVICE_CHANGED = 'kompass:service-changed';
+/**
+ * After every action, everything showing that service reloads its real state: all widgets,
+ * the detail view and the search. One mechanism instead of refresh callbacks everywhere.
+ */
+const SERVICE_CHANGED = 'kompass:service-changed';
+
+/** Calls fn shortly after an action on a service (the device needs a moment to report back). Returns the cleanup. */
+export function onServiceChanged(fn: (service: string) => void, delay = 500): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  const handler = (e: Event) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn((e as CustomEvent<string>).detail), delay);
+  };
+  window.addEventListener(SERVICE_CHANGED, handler);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener(SERVICE_CHANGED, handler);
+  };
+}
 
 export async function runAction(a: ActionRef, extra: Record<string, unknown> = {}): Promise<{ ok: boolean; message?: string }> {
   const r = await post<{ ok: boolean; message?: string }>('/actions', { service: a.service, action: a.action, params: { ...(a.params ?? {}), ...extra } });

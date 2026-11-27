@@ -12,7 +12,7 @@
    * `detail` = rendered in the large detail view: bigger charts, labelled buttons,
    * and "heading" blocks start their own section.
    */
-  let { blocks, refresh, detail = false }: { blocks: Block[]; refresh: () => void; detail?: boolean } = $props();
+  let { blocks, detail = false }: { blocks: Block[]; detail?: boolean } = $props();
 
   /** Split at headings so the detail view can show each part as its own section. */
   const sections = $derived.by(() => {
@@ -85,7 +85,7 @@
             </div>
             {#if it.actions?.length}
               <div class="row-actions">
-                {#each it.actions as a}<ActionButton action={a} ondone={refresh} compact={!detail} />{/each}
+                {#each it.actions as a}<ActionButton action={a} compact={!detail} />{/each}
               </div>
             {/if}
           </li>
@@ -94,7 +94,7 @@
     {/if}
   {:else if b.type === 'toggles'}
     <div class="toggles" class:detail>
-      {#each b.items as t (t.title)}<Toggle item={t} onchange={refresh} />{/each}
+      {#each b.items as t (t.title)}<Toggle item={t} />{/each}
     </div>
   {:else if b.type === 'posters'}
     {#if b.title}<div class="section-title">{b.title}</div>{/if}
@@ -126,7 +126,7 @@
     <p class="text tone-{b.tone ?? 'default'}">{b.text}</p>
   {:else if b.type === 'actions'}
     <div class="actions">
-      {#each b.items as a}<ActionButton action={a} ondone={refresh} small={!detail} />{/each}
+      {#each b.items as a}<ActionButton action={a} small={!detail} />{/each}
     </div>
   {:else if b.type === 'clock'}
     <Clock seconds={b.seconds} timezone={b.timezone} showDate={b.showDate} style={b.style} align={b.align} hour12={b.hour12} />

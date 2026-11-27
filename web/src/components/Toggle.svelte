@@ -6,7 +6,7 @@
   import Glyph from './Glyph.svelte';
 
   /** open: show colour & co. without clicking (the selected row in the search). */
-  let { item, onchange, compact = false, open = false }: { item: ToggleItem; onchange?: () => void; compact?: boolean; open?: boolean } = $props();
+  let { item, compact = false, open = false }: { item: ToggleItem; compact?: boolean; open?: boolean } = $props();
 
   // Optimistic local state so the switch reacts instantly.
   let on = $state(false);
@@ -32,16 +32,17 @@
   async function flip() {
     if (!item.action || item.readonly || busy) return;
     busy = true;
-    on = !on;
+    // Send the wanted state, not "toggle"; the real state comes back via the refresh after every action.
+    const want = !on;
+    on = want;
     try {
-      const r = await runAction(item.action);
+      const r = await runAction(item.action, { on: want });
       if (!r.ok) {
-        on = !on;
+        on = !want;
         toast(r.message ?? 'Fehlgeschlagen', 'bad');
       } else if (r.message) toast(r.message, 'ok');
-      setTimeout(() => onchange?.(), 400);
     } catch (e) {
-      on = !on;
+      on = !want;
       toast((e as Error).message, 'bad');
     } finally {
       busy = false;
@@ -54,7 +55,6 @@
       const r = await runAction(action, { value });
       if (!r.ok) toast(r.message ?? 'Fehlgeschlagen', 'bad');
       else if (item.action) on = true;
-      setTimeout(() => onchange?.(), 400);
     } catch (e) {
       toast((e as Error).message, 'bad');
     }
@@ -67,7 +67,6 @@
       const r = await runAction(item.slider.action, { value: level });
       if (!r.ok) toast(r.message ?? 'Fehlgeschlagen', 'bad');
       if (item.slider.unit === '%') on = level > 0;
-      setTimeout(() => onchange?.(), 400);
     } catch (e) {
       toast((e as Error).message, 'bad');
     }
@@ -102,6 +101,7 @@
         use:rangeFill={level}
         oninput={() => (dragging = true)}
         onchange={slide}
+        onblur={() => (dragging = false)}
         aria-label="{item.title}: {item.slider.action.label}"
       />
       <span class="val">{level.toLocaleString('de-DE')}<small>{unit}</small></span>

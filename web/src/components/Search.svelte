@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { get, post, runAction, streamSearch } from '../lib/api.ts';
+  import { get, onServiceChanged, post, runAction, streamSearch } from '../lib/api.ts';
   import { addPage, app, integration, navigate, openUrl, requestAdd, saveUserSettings, toast } from '../lib/store.svelte.ts';
   import { PRESETS } from '../lib/themes.ts';
   import { CATEGORY_BANGS, calculate, looksLikeUrl, parseQuery, webIntent, type SearchResult } from '../lib/types.ts';
@@ -320,7 +320,7 @@
         await streamSearch(q, ctrl.signal, (e) => {
           if (ctrl.signal.aborted) return;
           if (e.type === 'start') providers = Object.fromEntries(e.providers.map((pr) => [pr.id, { name: pr.name, icon: pr.icon, loading: true, results: [] }]));
-          else if (e.type === 'results') providers[e.provider] = { name: e.name, icon: e.icon, loading: false, results: e.results.map((r) => ({ ...r, icon: r.icon ?? (r.image ? undefined : e.icon), iconLabel: r.icon ? r.title : e.name })) };
+          else if (e.type === 'results') providers[e.provider] = { name: e.name, icon: e.icon, loading: false, results: withIcons(e) };
           else if (e.type === 'error') providers[e.provider] = { name: e.name, icon: '', loading: false, error: e.error, results: [] };
         });
       } catch {
@@ -331,6 +331,21 @@
     }, 160);
     return () => clearTimeout(timer);
   });
+
+  /** Results without an own icon show their provider's icon. */
+  const withIcons = (e: { icon: string; name: string; results: SearchResult[] }): Item[] =>
+    e.results.map((r) => ({ ...r, icon: r.icon ?? (r.image ? undefined : e.icon), iconLabel: r.icon ? r.title : e.name }));
+
+  // After switching something, reload the results in place (no flicker, selection kept) to show the real state.
+  $effect(() =>
+    onServiceChanged(() => {
+      const q = query;
+      if (!q.trim()) return;
+      streamSearch(q, new AbortController().signal, (e) => {
+        if (e.type === 'results' && providers[e.provider] && q === query) providers[e.provider] = { ...providers[e.provider], results: withIcons(e) };
+      }).catch(() => {});
+    }),
+  );
 
   $effect(() => {
     input?.focus();
@@ -356,12 +371,16 @@
     }
     if (it.toggle?.action) {
       const t = it.toggle;
-      runAction(t.action!)
+      const want = !t.on;
+      t.on = want;
+      runAction(t.action!, { on: want })
         .then((r) => {
-          if (!r.ok) toast(r.message ?? 'Fehlgeschlagen', 'bad');
-          else t.on = !t.on;
+          if (!r.ok) {
+            t.on = !want;
+            toast(r.message ?? 'Fehlgeschlagen', 'bad');
+          }
         })
-        .catch((e) => toast(e.message, 'bad'));
+        .catch((e) => ((t.on = !want), toast(e.message, 'bad')));
       return;
     }
     if (it.url) {

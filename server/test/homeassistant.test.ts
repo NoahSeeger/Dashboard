@@ -79,9 +79,16 @@ test('Home Assistant: controls come from what each entity supports', async () =>
     assert.equal((await act({ entity_id: 'light.schlafzimmer_hauptlampe', attr: 'rgb', value: '#ff8000' })).ok, true);
     assert.equal((await act({ entity_id: 'select.hauptlampe_voreinstellung', attr: 'option', value: 'Entspannen' })).ok, true);
     assert.equal((await act({ entity_id: 'light.flur', attr: 'hvac_mode', value: 'heat' })).ok, false, 'attribute must fit the entity');
+    // The switch sends the wanted state: "on" for a lamp that is already on stays on (a toggle would turn it off).
+    const power = async (params: Record<string, unknown>) =>
+      app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'ha', action: 'power', params } });
+    await power({ entity_id: 'light.schlafzimmer_hauptlampe', on: true });
+    await power({ entity_id: 'light.schlafzimmer_hauptlampe' });
     assert.deepEqual(ha.calls, [
       { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe', rgb_color: [255, 128, 0] } },
       { path: '/api/services/select/select_option', body: { entity_id: 'select.hauptlampe_voreinstellung', option: 'Entspannen' } },
+      { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe' } },
+      { path: '/api/services/light/turn_off', body: { entity_id: 'light.schlafzimmer_hauptlampe' } },
     ]);
   } finally {
     await app.close();

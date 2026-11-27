@@ -11,11 +11,10 @@
    */
   let {
     action,
-    ondone,
     small = true,
     primary = false,
     compact = false,
-  }: { action: ActionRef; ondone?: () => void; small?: boolean; primary?: boolean; compact?: boolean } = $props();
+  }: { action: ActionRef; small?: boolean; primary?: boolean; compact?: boolean } = $props();
   let busy = $state(false);
   let done = $state(false);
 
@@ -37,7 +36,6 @@
       if (r.ok) {
         done = true;
         setTimeout(() => (done = false), 1200);
-        ondone?.();
       }
     } catch (err) {
       toast((err as Error).message, 'bad');

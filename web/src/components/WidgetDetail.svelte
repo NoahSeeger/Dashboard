@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { post } from '../lib/api.ts';
+  import { onServiceChanged, post } from '../lib/api.ts';
   import { integration, service } from '../lib/store.svelte.ts';
   import type { WidgetData, WidgetInstance } from '../lib/types.ts';
   import Blocks from './Blocks.svelte';
@@ -52,7 +52,11 @@
       }, Math.max(pollEvery, 3) * 1000);
     };
     tick();
-    return () => clearTimeout(timer);
+    const stop = onServiceChanged((s) => s === widget.service && load());
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
   });
 </script>
 
@@ -79,7 +83,7 @@
       <div class="banner bad">{error}</div>
     {:else if data}
       {#if error}<div class="banner">Veraltet: {error}</div>{/if}
-      <Blocks blocks={data.blocks} refresh={load} detail />
+      <Blocks blocks={data.blocks} detail />
     {/if}
   </div>
 </Modal>
