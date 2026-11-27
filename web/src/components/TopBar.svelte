@@ -108,11 +108,26 @@
 </header>
 
 <style>
+  /* Stays visible while scrolling, so "Fertig", search and "+" are always at hand. */
   .top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    margin-block: -10px;
+    padding-block: 10px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px 24px;
+  }
+  /* background across the full window width, not just the content column */
+  .top::before {
+    content: '';
+    position: absolute;
+    inset: 0 -100vmax;
+    z-index: -1;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
   }
   .brand {
     display: flex;
