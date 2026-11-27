@@ -279,3 +279,15 @@ test('the admin who created a pairing link sees when and by whom it was used', a
   assert.deepEqual((await app.inject({ method: 'POST', url: '/api/pair-status', headers: { cookie }, payload: { code: 'unbekannt' } })).json(), { status: 'expired' });
   await app.close();
 });
+
+test('service status remembers since when it is unreachable', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kompass-since-'));
+  writeFileSync(join(dir, 'kompass.yaml'), 'services:\n  - id: website\n    type: website\n    name: Router\n    url: http://127.0.0.1:1\n');
+  const { app, ctx } = await buildApp({ configDir: dir, healthChecks: false });
+  const svc = ctx.services.get('website')!;
+  const first = await ctx.services.check(svc);
+  assert.equal(first.ok, false);
+  const second = await ctx.services.check(svc);
+  assert.equal(second.since, first.since, 'still the moment it went down');
+  await app.close();
+});

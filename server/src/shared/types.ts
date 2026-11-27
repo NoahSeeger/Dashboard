@@ -215,6 +215,8 @@ export interface ServiceStatus {
   ms?: number;
   message?: string;
   checkedAt: number;
+  /** Since when it has been in this state (online or not reachable). */
+  since?: number;
 }
 
 export interface WidgetInstance {

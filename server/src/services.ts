@@ -279,6 +279,8 @@ export class ServiceManager {
     const change = this.health.update(service.id, st.ok ? null : (st.message ?? 'offline'));
     if (change === 'failed') log.warn(`${label} ist nicht erreichbar: ${st.message}`, { ...details, configured: service.url || service.config.endpoint });
     else if (change === 'recovered') log.info(`${label} ist wieder erreichbar`, { ms: st.ms });
+    const prev = this.status.get(service.id);
+    st.since = prev && prev.ok === st.ok ? prev.since : st.checkedAt;
     this.status.set(service.id, st);
     return st;
   }
