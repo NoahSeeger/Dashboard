@@ -170,6 +170,11 @@ test('pairing links sign in a device exactly once and expire', async () => {
   assert.equal(r.json().user.username, 'nowisch');
   assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: cookieOf(r) } })).statusCode, 200);
 
+  const first = cookieOf(r);
+  r = await app.inject({ method: 'POST', url: '/api/auth/pair', headers: { cookie: first }, payload: { code: ctx.auth.createPairCode(user.id) } });
+  assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: first } })).statusCode, 401, 'pairing again replaces the old session');
+  assert.equal(ctx.auth.listSessions(user.id).length, 1);
+
   r = await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code } });
   assert.equal(r.statusCode, 400, 'a link works only once');
   assert.equal((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: {} })).statusCode, 400);
