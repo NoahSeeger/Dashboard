@@ -192,3 +192,28 @@ test('password login is off by default: no setup, no login, only pairing', async
   assert.equal(r.headers['set-cookie'], undefined);
   await app.close();
 });
+
+test('devices: list own sessions and sign out a single one', async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-dev-')), healthChecks: false });
+  const me = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+  const other = await ctx.auth.createUser('sam', 'egal-lang-1', '', false);
+  const pair = async (id: number, ua: string) =>
+    cookieOf(await app.inject({ method: 'POST', url: '/api/auth/pair', headers: { 'user-agent': ua }, payload: { code: ctx.auth.createPairCode(id) } }));
+  const laptop = await pair(me.id, 'Laptop');
+  const phone = await pair(me.id, 'Phone');
+  const sams = await pair(other.id, 'Sam');
+
+  const list = (await app.inject({ url: '/api/me/sessions', headers: { cookie: laptop } })).json().sessions;
+  assert.equal(list.length, 2, 'only own devices');
+  assert.deepEqual(list.map((d: any) => [d.userAgent, d.current]).sort(), [['Laptop', true], ['Phone', false]]);
+  const phoneId = list.find((d: any) => d.userAgent === 'Phone').id;
+
+  const samsId = (await app.inject({ url: '/api/me/sessions', headers: { cookie: sams } })).json().sessions[0].id;
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/me/sessions/${samsId}`, headers: { cookie: laptop } })).statusCode, 400, 'not someone else\'s');
+  assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: sams } })).statusCode, 200);
+
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/me/sessions/${phoneId}`, headers: { cookie: laptop } })).statusCode, 200);
+  assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: phone } })).statusCode, 401);
+  assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: laptop } })).statusCode, 200);
+  await app.close();
+});

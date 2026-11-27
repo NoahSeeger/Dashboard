@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { post, put } from '../../lib/api.ts';
+  import { del, get, post, put } from '../../lib/api.ts';
+  import Glyph from '../Glyph.svelte';
   import { app, saveUserSettings, toast } from '../../lib/store.svelte.ts';
 
   let displayName = $state(app.user?.displayName ?? '');
@@ -29,9 +30,33 @@
     }
   }
 
+  type Device = { id: string; userAgent: string; createdAt: number; lastSeen: number; current: boolean };
+  let devices = $state<Device[]>([]);
+  const loadDevices = async () => (devices = (await get('/me/sessions')).sessions);
+  loadDevices();
+
+  /** "Firefox auf Android" – enough to recognise a device, no parser library needed. */
+  function deviceName(ua: string) {
+    const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+    return os ? `${browser} auf ${os}` : browser;
+  }
+  const day = (ts: number) => new Date(ts).toLocaleDateString('de-DE');
+
+  async function signOut(d: Device) {
+    try {
+      await del(`/me/sessions/${d.id}`);
+      toast(`${deviceName(d.userAgent)} wurde abgemeldet`, 'ok');
+    } catch (err) {
+      toast((err as Error).message, 'bad');
+    }
+    await loadDevices();
+  }
+
   async function logoutOthers() {
     await post('/me/logout-others');
     toast('Alle anderen Sitzungen wurden beendet', 'ok');
+    await loadDevices();
   }
 </script>
 
@@ -71,13 +96,47 @@
 </form>
 
 <div class="card section">
-  <h3>Sitzungen</h3>
-  <p class="muted">Du bleibst auf jedem Gerät bis zu 400 Tage angemeldet; jede Nutzung verlängert das. Hier kannst du alle anderen Geräte abmelden.</p>
-  <div><button class="btn" onclick={logoutOthers}>Andere Geräte abmelden</button></div>
+  <h3>Geräte</h3>
+  <p class="muted">Jedes Gerät bleibt bis zu 400 Tage angemeldet; jede Nutzung verlängert das. Neue Geräte koppelst du auf dem Server mit <code>kompass pair</code>.</p>
+  <ul class="devices">
+    {#each devices as d (d.id)}
+      <li>
+        <div class="info">
+          <div>{deviceName(d.userAgent)} {#if d.current}<span class="chip">Dieses Gerät</span>{/if}</div>
+          <div class="muted sub">angemeldet {day(d.createdAt)} · zuletzt aktiv {day(d.lastSeen)}</div>
+        </div>
+        {#if !d.current}
+          <button class="icon-btn" aria-label="{deviceName(d.userAgent)} abmelden" title="Abmelden" onclick={() => signOut(d)}><Glyph name="trash" size={17} /></button>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+  {#if devices.length > 1}<div><button class="btn" onclick={logoutOthers}>Alle anderen Geräte abmelden</button></div>{/if}
 </div>
 
 <style>
   p {
     margin: 0;
+  }
+  .devices {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .devices li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+  }
+  .devices li + li {
+    border-top: 1px solid var(--border);
+  }
+  .info {
+    flex: 1;
+    min-width: 0;
+  }
+  .sub {
+    font-size: 13px;
   }
 </style>

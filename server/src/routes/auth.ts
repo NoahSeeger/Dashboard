@@ -94,6 +94,14 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
     return { ok: true };
   });
 
+  app.get('/me/sessions', { preHandler: requireUser }, async (req) => ({ sessions: auth.listSessions(req.user!.id, req.cookies[SESSION_COOKIE]) }));
+
+  app.delete('/me/sessions/:id', { preHandler: requireUser }, async (req) => {
+    if (!auth.destroySessionById(req.user!.id, String((req.params as any).id))) throw new Error('Gerät nicht gefunden');
+    log.info(`"${req.user!.username}" hat ein Gerät abgemeldet`);
+    return { ok: true };
+  });
+
   app.post('/me/logout-others', { preHandler: requireUser }, async (req) => {
     auth.destroyUserSessions(req.user!.id, req.cookies[SESSION_COOKIE]);
     return { ok: true };

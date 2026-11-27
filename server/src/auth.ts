@@ -147,6 +147,26 @@ export class Auth {
     this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
   }
 
+  /** Signed-in devices of a user; `id` is a prefix of the token hash (never the token). */
+  listSessions(userId: number, currentToken?: string) {
+    const current = currentToken ? sha256(currentToken) : '';
+    const rows = this.db
+      .prepare('SELECT token_hash, user_agent, created_at, last_seen FROM sessions WHERE user_id = ? AND expires_at >= ? ORDER BY last_seen DESC')
+      .all(userId, Date.now()) as { token_hash: string; user_agent: string | null; created_at: number; last_seen: number }[];
+    return rows.map((r) => ({
+      id: r.token_hash.slice(0, 16),
+      userAgent: r.user_agent ?? '',
+      createdAt: r.created_at,
+      lastSeen: r.last_seen,
+      current: r.token_hash === current,
+    }));
+  }
+
+  destroySessionById(userId: number, id: string): boolean {
+    if (!/^[0-9a-f]{16}$/.test(id)) return false;
+    return Number(this.db.prepare('DELETE FROM sessions WHERE user_id = ? AND substr(token_hash, 1, 16) = ?').run(userId, id).changes) > 0;
+  }
+
   destroyUserSessions(userId: number, exceptToken?: string) {
     if (exceptToken) this.db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(userId, sha256(exceptToken));
     else this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
