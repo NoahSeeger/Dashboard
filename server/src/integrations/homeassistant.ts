@@ -1,7 +1,7 @@
 import { defineIntegration } from './types.ts';
 import type { Context } from './types.ts';
 import { bestScore, normalize } from '../lib/match.ts';
-import { COLOR_PRESETS, parseCommand, type Intent } from './ha-command.ts';
+
 import type { ActionRef, ChoiceRow, FieldDef, SearchResult, StatItem, ToggleItem } from '../shared/types.ts';
 
 /** Words people type in German/English, mapped to Home Assistant domains. */
@@ -26,6 +26,17 @@ const TOGGLEABLE = new Set(['light', 'switch', 'fan', 'input_boolean', 'automati
 const CHOOSABLE = new Set(['select', 'input_select']);
 const SEARCHABLE = new Set([...TOGGLEABLE, ...CHOOSABLE, 'scene', 'script', 'sensor', 'binary_sensor', 'person', 'button', 'input_button']);
 
+/** Quick colours next to the free colour picker. */
+const COLOR_PRESETS = [
+  { label: 'Rot', value: '#ff3b30' },
+  { label: 'Orange', value: '#ff9500' },
+  { label: 'Gelb', value: '#ffd60a' },
+  { label: 'Grün', value: '#34c759' },
+  { label: 'Türkis', value: '#30d5c8' },
+  { label: 'Blau', value: '#0a84ff' },
+  { label: 'Lila', value: '#af52de' },
+  { label: 'Pink', value: '#ff2d92' },
+];
 const HVAC_LABEL: Record<string, string> = { off: 'Aus', heat: 'Heizen', cool: 'Kühlen', heat_cool: 'Auto', auto: 'Auto', dry: 'Entfeuchten', fan_only: 'Lüften' };
 
 const DOMAIN_LABEL: Record<string, string> = {
@@ -134,7 +145,7 @@ function toToggle(ctx: Context, e: any): ToggleItem {
   }
   const set = (attr: string, label: string): ActionRef => ({ service: ctx.service.id, action: 'set', params: { entity_id: e.entity_id, attr }, label });
   if (d === 'light' && hasColor(modes)) {
-    item.color = { value: a.rgb_color ? toHex(a.rgb_color) : undefined, presets: COLOR_PRESETS.map(({ label, value }) => ({ label, value })), action: set('rgb', 'Farbe') };
+    item.color = { value: a.rgb_color ? toHex(a.rgb_color) : undefined, presets: COLOR_PRESETS, action: set('rgb', 'Farbe') };
   }
   if (d === 'light' && modes.includes('color_temp')) {
     const { min, max } = kelvinRange(a);
@@ -187,22 +198,6 @@ function choicesFor(ctx: Context, e: any): ChoiceRow[] | undefined {
     rows.push({ label: 'Auswahl', value: e.state, options: a.options.map((o: string) => ({ label: o, value: o })), action: set('option', 'Auswahl') });
   }
   return rows.length ? rows : undefined;
-}
-
-/** The action for a parsed command, if this entity supports it. */
-function commandFor(ctx: Context, e: any, intent: Intent): ActionRef | undefined {
-  const d = domainOf(e.entity_id);
-  const modes: string[] = e.attributes?.supported_color_modes ?? [];
-  const ref = (action: string, params: Record<string, unknown>): ActionRef => ({ service: ctx.service.id, action, params: { entity_id: e.entity_id, ...params }, label: 'Ausführen', tone: 'accent' });
-  if (intent.kind === 'on' || intent.kind === 'off') return TOGGLEABLE.has(d) && d !== 'automation' ? ref('power', { on: intent.kind === 'on' }) : undefined;
-  if (d !== 'light') return undefined;
-  if (intent.kind === 'color') return hasColor(modes) ? ref('set', { attr: 'rgb', value: intent.value }) : undefined;
-  if (intent.kind === 'white' && modes.includes('color_temp')) {
-    const { min, max } = kelvinRange(e.attributes);
-    return ref('set', { attr: 'color_temp_kelvin', value: Math.round((min + (max - min) * intent.position) / 100) * 100 });
-  }
-  if (intent.kind === 'brightness') return modes.some((m) => m !== 'onoff') ? ref('brightness', { value: intent.value }) : undefined;
-  return undefined;
 }
 
 /** Entities with only options (select) still get a control row in search and widgets. */
@@ -397,10 +392,7 @@ export default defineIntegration({
 
   async search(ctx, q) {
     const all = await states(ctx);
-    // "hauptlampe rot": match the device on "hauptlampe", offer "rot" as a ready command.
-    const cmd = parseCommand(q.text);
-    const text = cmd?.rest ?? q.text;
-    const nq = normalize(text);
+    const nq = normalize(q.text);
     const qWords = nq.split(' ');
     // "licht wohnzimmer" -> domain light + filter "wohnzimmer"
     const aliasDomains = new Set<string>();
@@ -416,7 +408,7 @@ export default defineIntegration({
       const d = domainOf(e.entity_id);
       if (!SEARCHABLE.has(d)) continue;
       const name = e.attributes?.friendly_name ?? e.entity_id;
-      let score = bestScore(text, name, e.entity_id.split('.')[1].replace(/_/g, ' '));
+      let score = bestScore(q.text, name, e.entity_id.split('.')[1].replace(/_/g, ' '));
       if (aliasDomains.has(d)) {
         const restScore = restText ? bestScore(restText, name, e.entity_id) : 1;
         if (restScore > 0) score = Math.max(score, 0.7 + 0.25 * restScore);
@@ -437,46 +429,10 @@ export default defineIntegration({
       });
     }
     results.sort((a, b) => b.score - a.score);
-    if (cmd) {
-      // The best matching device that can do it keeps its normal row, moves to the top, and Enter runs the command.
-      for (const r of results) {
-        const e = all.find((x) => `ha:${x.entity_id}` === r.id);
-        const action = e && commandFor(ctx, e, cmd.intent);
-        if (!action) continue;
-        r.enter = { label: cmd.intent.label, action };
-        r.score = 0.99;
-        results.sort((x, y) => y.score - x.score);
-        break;
-      }
-    }
-    // Whole sentences go to Home Assistant's own Assist – when they are about the home
-    // (a device matched, or "!ha …"), not for every web search with two words.
-    const words = normalize(q.text).split(' ').filter((w) => w.length >= 4);
-    const aboutHome = words.some((w) => all.some((e) => normalize(e.attributes?.friendly_name ?? '').split(' ').some((n) => n.startsWith(w))));
-    const sentence = q.text.trim().split(/\s+/).length >= 2;
-    if (sentence && !results.some((r) => r.enter) && (aboutHome || q.explicit)) {
-      results.push({
-        id: 'ha-assist',
-        title: `„${q.text.trim()}“`,
-        subtitle: 'An Home Assistant Assist senden',
-        group: `${ctx.service.name} · Assist`,
-        kind: 'command',
-        icon: 'home-assistant',
-        score: 0.5,
-        enter: { label: 'senden', action: { service: ctx.service.id, action: 'assist', params: { text: q.text.trim() }, label: 'Senden' } },
-      });
-    }
     return results.slice(0, q.explicit ? 30 : 10);
   },
 
   actions: {
-    /** Hands a sentence to HA's conversation agent (text only, no speech add-ons needed) and returns its reply. */
-    async assist(ctx, p) {
-      const r = await ctx.http.post<any>('/api/conversation/process', { text: String(p.text ?? '').slice(0, 300), language: 'de' });
-      ctx.cache.delete(`${ctx.service.id}:states`);
-      const reply = r?.response?.speech?.plain?.speech || 'Erledigt';
-      return { ok: r?.response?.response_type !== 'error', message: reply };
-    },
     /** Switch to a wanted state; without params.on it flips the current (fresh) state. */
     async power(ctx, p) {
       const id = String(p.entity_id);

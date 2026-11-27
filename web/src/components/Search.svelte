@@ -362,13 +362,6 @@
       if (it.group !== 'Präfixe' && it.id !== 'calc' && it.id !== 'ai:ask') onclose();
       return;
     }
-    if (it.enter) {
-      runAction(it.enter.action)
-        .then((r) => toast(r.message ?? (r.ok ? `${it.title}: ${it.enter!.label}` : 'Fehlgeschlagen'), r.ok ? 'ok' : 'bad'))
-        .catch((e) => toast(e.message, 'bad'));
-      onclose();
-      return;
-    }
     if (it.toggle?.action) {
       const t = it.toggle;
       const want = !t.on;
@@ -535,8 +528,7 @@
                 {/if}
                 {#if it.toggle}
                   <div class="toggle-wrap"><Toggle item={it.toggle} compact open={selected?.id === it.id} /></div>
-                  {#if selected?.id === it.id && it.enter}<span class="kbd">↵&nbsp;{it.enter.label}</span>
-                  {:else if selected?.id === it.id && it.toggle.action && !it.toggle.readonly}<span class="kbd">↵&nbsp;schalten</span>{/if}
+                  {#if selected?.id === it.id && it.toggle.action && !it.toggle.readonly}<span class="kbd">↵&nbsp;schalten</span>{/if}
                 {:else}
                   <div class="main">
                     <div class="title">{it.title}</div>
@@ -547,7 +539,7 @@
                       {#each it.actions.slice(0, 2) as a}<ActionButton action={a} />{/each}
                     </div>
                   {/if}
-                  {#if it.hint && selected?.id === it.id}<span class="kbd">{it.hint}</span>{:else if selected?.id === it.id && it.enter}<span class="kbd">↵&nbsp;{it.enter.label}</span>{:else if selected?.id === it.id && (it.url || it.exec)}<span class="kbd">↵&nbsp;{it.kind === 'web' ? 'suchen' : it.url && !it.exec ? 'öffnen' : 'ausführen'}</span>{/if}
+                  {#if it.hint && selected?.id === it.id}<span class="kbd">{it.hint}</span>{:else if selected?.id === it.id && (it.url || it.exec)}<span class="kbd">↵&nbsp;{it.kind === 'web' ? 'suchen' : it.url && !it.exec ? 'öffnen' : 'ausführen'}</span>{/if}
                 {/if}
               </div>
             {/each}

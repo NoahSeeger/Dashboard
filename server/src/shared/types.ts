@@ -133,8 +133,6 @@ export interface SearchResult {
   /** 0..1, relevance as computed by the provider. */
   score: number;
   actions?: ActionRef[];
-  /** A typed command for this result ("hauptlampe rot"): Enter runs it instead of the default. */
-  enter?: { label: string; action: ActionRef };
   toggle?: ToggleItem;
   detail?: SearchDetail;
 }

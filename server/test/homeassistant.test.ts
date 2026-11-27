@@ -34,10 +34,6 @@ function fakeHomeAssistant(): Promise<{ port: number; calls: { path: string; bod
       res.writeHead(200, { 'content-type': 'application/json' });
       if (req.url === '/api/states') return res.end(JSON.stringify(STATES));
       if (req.url?.startsWith('/api/services/')) calls.push({ path: req.url, body: JSON.parse(raw || '{}') });
-      if (req.url === '/api/conversation/process') {
-        calls.push({ path: req.url, body: JSON.parse(raw) });
-        return res.end(JSON.stringify({ response: { response_type: 'action_done', speech: { plain: { speech: 'Helligkeit erhöht' } } } }));
-      }
       res.end('[]');
     });
   });
@@ -90,78 +86,6 @@ test('Home Assistant: controls come from what each entity supports', async () =>
       { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe' } },
       { path: '/api/services/light/turn_off', body: { entity_id: 'light.schlafzimmer_hauptlampe' } },
     ]);
-  } finally {
-    await app.close();
-    ha.close();
-  }
-});
-
-test('commands in the search: word order and filler words do not matter', async () => {
-  const { parseCommand } = await import('../src/integrations/ha-command.ts');
-  for (const q of ['hauptlampe rot', 'Hauptlampe auf rot', 'mach die Hauptlampe rot', 'rot hauptlampe', 'Hauptlampe rot machen'])
-    assert.deepEqual(parseCommand(q), { rest: 'hauptlampe', intent: { kind: 'color', value: '#ff3b30', label: 'Rot' } }, q);
-  assert.equal(parseCommand('wohnzimmer 30 %')?.intent.kind, 'brightness');
-  assert.equal(parseCommand('schalte das Licht im Flur aus')?.rest, 'licht flur');
-  assert.equal(parseCommand('hauptlampe'), null, 'no command word');
-  assert.equal(parseCommand('rot'), null, 'no device');
-
-  const ha = await fakeHomeAssistant();
-  const dir = mkdtempSync(join(tmpdir(), 'kompass-hacmd-'));
-  writeFileSync(join(dir, 'kompass.yaml'), `services:\n  - { id: ha, type: homeassistant, url: "http://127.0.0.1:${ha.port}", token: "t" }\n`);
-  const { app, ctx } = await buildApp({ configDir: dir, healthChecks: false });
-  try {
-    const u = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
-    const cookie = String((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(u.id) } })).headers['set-cookie']).split(';')[0];
-    const first = async (q: string) =>
-      (await app.inject({ url: `/api/search?q=${encodeURIComponent(q)}`, headers: { cookie } })).body
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => JSON.parse(l))
-        .flatMap((e) => (e.type === 'results' ? e.results : []))[0];
-
-    const red = await first('mach die hauptlampe rot');
-    assert.equal(red.id, 'ha:light.schlafzimmer_hauptlampe', 'the normal row, not a separate result');
-    assert.ok(red.toggle, 'with its usual controls');
-    assert.equal(red.enter.label, 'Rot');
-    assert.deepEqual(red.enter.action.params, { entity_id: 'light.schlafzimmer_hauptlampe', attr: 'rgb', value: '#ff3b30' });
-
-    const kalt = await first('hauptlampe kalt');
-    assert.equal(kalt.enter.action.params.value, 6500, "kalt = the lamp's coldest white");
-
-    assert.equal((await first('flur rot'))?.enter, undefined, 'an on/off light cannot turn red');
-    const off = await first('flur aus');
-    assert.equal(off.id, 'ha:light.flur');
-    await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: off.enter.action });
-    assert.deepEqual(ha.calls.at(-1), { path: '/api/services/light/turn_off', body: { entity_id: 'light.flur' } });
-  } finally {
-    await app.close();
-    ha.close();
-  }
-});
-
-test('Assist: sentences about the home go to Home Assistant, web searches do not', async () => {
-  const ha = await fakeHomeAssistant();
-  const dir = mkdtempSync(join(tmpdir(), 'kompass-assist-'));
-  writeFileSync(join(dir, 'kompass.yaml'), `services:\n  - { id: ha, type: homeassistant, url: "http://127.0.0.1:${ha.port}", token: "t" }\n`);
-  const { app, ctx } = await buildApp({ configDir: dir, healthChecks: false });
-  try {
-    const u = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
-    const cookie = String((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(u.id) } })).headers['set-cookie']).split(';')[0];
-    const results = async (q: string) =>
-      (await app.inject({ url: `/api/search?q=${encodeURIComponent(q)}`, headers: { cookie } })).body
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => JSON.parse(l))
-        .flatMap((e) => (e.type === 'results' ? e.results : []));
-
-    const assist = (await results('hauptlampe etwas heller')).find((r: any) => r.id === 'ha-assist');
-    assert.ok(assist, 'mentions a device');
-    assert.equal((await results('wetter morgen stuttgart')).some((r: any) => r.id === 'ha-assist'), false, 'not every web search');
-    assert.equal((await results('hauptlampe rot')).some((r: any) => r.id === 'ha-assist'), false, 'own command wins');
-
-    const r = (await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: assist.enter.action })).json();
-    assert.deepEqual(r, { ok: true, message: 'Helligkeit erhöht' });
-    assert.deepEqual(ha.calls.at(-1), { path: '/api/conversation/process', body: { text: 'hauptlampe etwas heller', language: 'de' } });
   } finally {
     await app.close();
     ha.close();
