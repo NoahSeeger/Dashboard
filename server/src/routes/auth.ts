@@ -141,6 +141,14 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
     return { user: toPublicUser(auth.getUser(id)!) };
   });
 
+  // Same one-time link as `kompass pair`, for admins who are already signed in somewhere.
+  app.post('/users/:id/pair', { preHandler: requireAdmin }, async (req) => {
+    const user = auth.getUser(Number((req.params as any).id));
+    if (!user) throw new Error('Benutzer nicht gefunden');
+    log.info(`"${req.user!.username}" hat einen Kopplungs-Link für "${user.username}" erzeugt`);
+    return { code: auth.createPairCode(user.id) };
+  });
+
   app.delete('/users/:id', { preHandler: requireAdmin }, async (req) => {
     const id = Number((req.params as any).id);
     if (id === req.user!.id) throw new Error('Du kannst dich nicht selbst löschen');

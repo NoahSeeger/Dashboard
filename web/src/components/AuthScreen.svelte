@@ -51,7 +51,7 @@
     <div class="card box">
       {@render logo()}
       <h1>Gerät koppeln</h1>
-      <p class="muted">Dieses Gerät ist noch nicht angemeldet. Erzeuge auf dem Server einen Einmal-Link und öffne ihn hier:</p>
+      <p class="muted">Dieses Gerät ist noch nicht angemeldet. Öffne hier einen Einmal-Link – den erzeugt ein Admin unter <strong>Konto → Geräte</strong> bzw. <strong>Benutzer</strong> oder auf dem Server:</p>
       <code class="cmd">docker exec kompass kompass pair &lt;benutzername&gt;</code>
       {#if app.authError}<div class="banner bad" role="alert">{app.authError}</div>{/if}
     </div>

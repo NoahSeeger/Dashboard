@@ -36,8 +36,9 @@ docker exec kompass kompass pair <benutzername>
 ```
 
 Der Befehl gibt einen Einmal-Link aus (10 Minuten gültig, funktioniert genau einmal). Öffne ihn auf dem Gerät, das
-angemeldet werden soll – für jedes weitere Gerät oder jeden weiteren Benutzer genauso. Angemeldete Geräte siehst und
-sperrst du unter **Menü → Konto**. Wer lieber Benutzername und Passwort im Browser nutzt (nur im Heimnetz empfohlen),
+angemeldet werden soll. Weitere Geräte koppelst du als Admin bequemer in der Oberfläche (**Konto → Geräte → Neues Gerät
+koppeln**, für andere Benutzer unter **Benutzer**) oder wieder mit dem Befehl. Angemeldete Geräte siehst und sperrst du
+unter **Menü → Konto**. Wer lieber Benutzername und Passwort im Browser nutzt (nur im Heimnetz empfohlen),
 setzt `KOMPASS_PASSWORD_LOGIN=on`.
 
 Dienste fügst du unter **Menü → Dienste** hinzu

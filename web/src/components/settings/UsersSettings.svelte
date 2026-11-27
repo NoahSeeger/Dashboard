@@ -4,9 +4,11 @@
   import type { UserPublic } from '../../lib/types.ts';
   import Glyph from '../Glyph.svelte';
   import Modal from '../Modal.svelte';
+  import PairLink from './PairLink.svelte';
 
   let users: UserPublic[] = $state([]);
   let editing: UserPublic | 'new' | null = $state(null);
+  let pairing: UserPublic | null = $state(null);
   let form = $state({ username: '', displayName: '', password: '', isAdmin: false });
 
   async function load() {
@@ -59,11 +61,14 @@
         <div class="name">{u.displayName} {#if u.isAdmin}<span class="chip">Admin</span>{/if}{#if u.id === app.user?.id}<span class="chip">Du</span>{/if}</div>
         <div class="muted sub">@{u.username} · seit {new Date(u.createdAt.replace(' ', 'T') + 'Z').toLocaleDateString('de-DE')}</div>
       </div>
+      <button class="icon-btn" aria-label="Gerät für {u.username} koppeln" title="Gerät koppeln" onclick={() => (pairing = u)}><Glyph name="link" size={17} /></button>
       <button class="icon-btn" aria-label="{u.username} bearbeiten" onclick={() => open(u)}><Glyph name="edit" size={17} /></button>
       <button class="icon-btn" aria-label="{u.username} löschen" disabled={u.id === app.user?.id} onclick={() => remove(u)}><Glyph name="trash" size={17} /></button>
     </li>
   {/each}
 </ul>
+
+{#if pairing}<PairLink user={pairing} onclose={() => (pairing = null)} />{/if}
 
 {#if editing}
   <Modal title={editing === 'new' ? 'Benutzer anlegen' : `${editing.username} bearbeiten`} onclose={() => (editing = null)} width={480}>

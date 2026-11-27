@@ -1,6 +1,7 @@
 <script lang="ts">
   import { del, get, post, put } from '../../lib/api.ts';
   import Glyph from '../Glyph.svelte';
+  import PairLink from './PairLink.svelte';
   import { app, saveUserSettings, toast } from '../../lib/store.svelte.ts';
 
   let displayName = $state(app.user?.displayName ?? '');
@@ -32,6 +33,7 @@
 
   type Device = { id: string; userAgent: string; createdAt: number; lastSeen: number; current: boolean };
   let devices = $state<Device[]>([]);
+  let pairing = $state(false);
   const loadDevices = async () => (devices = (await get('/me/sessions')).sessions);
   loadDevices();
 
@@ -99,7 +101,7 @@
 
 <div class="card section">
   <h3>Geräte</h3>
-  <p class="muted">Jedes Gerät bleibt bis zu 400 Tage angemeldet; jede Nutzung verlängert das. Neue Geräte koppelst du auf dem Server mit <code>kompass pair</code>.</p>
+  <p class="muted">Jedes Gerät bleibt bis zu 400 Tage angemeldet; jede Nutzung verlängert das. Neue Geräte koppelst du {#if app.user?.isAdmin}hier oder {/if}auf dem Server mit <code>kompass pair</code>.</p>
   <ul class="devices">
     {#each devices as d (d.id)}
       <li>
@@ -113,8 +115,12 @@
       </li>
     {/each}
   </ul>
-  {#if devices.length > 1}<div><button class="btn" onclick={logoutOthers}>Alle anderen Geräte abmelden</button></div>{/if}
+  <div class="actions">
+    {#if app.user?.isAdmin}<button class="btn" onclick={() => (pairing = true)}><Glyph name="link" size={16} /> Neues Gerät koppeln</button>{/if}
+    {#if devices.length > 1}<button class="btn" onclick={logoutOthers}>Alle anderen Geräte abmelden</button>{/if}
+  </div>
 </div>
+{#if pairing && app.user}<PairLink user={app.user} onclose={() => (pairing = false)} />{/if}
 
 <style>
   p {
@@ -140,5 +146,10 @@
   }
   .sub {
     font-size: 13px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 </style>

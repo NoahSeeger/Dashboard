@@ -227,3 +227,20 @@ test('without password sign-in, admins create users without a password', async (
   assert.ok(ctx.auth.getUserByName('sam')?.password_hash.startsWith('scrypt$'));
   await app.close();
 });
+
+test('admins can create pairing links in the UI, regular users cannot', async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-uipair-')), healthChecks: false });
+  const admin = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+  const sam = await ctx.auth.createUser('sam', 'egal-lang-1', '', false);
+  const signIn = async (id: number) => cookieOf(await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(id) } }));
+  const adminCookie = await signIn(admin.id);
+  const samCookie = await signIn(sam.id);
+
+  assert.equal((await app.inject({ method: 'POST', url: `/api/users/${admin.id}/pair`, headers: { cookie: samCookie } })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'POST', url: `/api/users/${admin.id}/pair` })).statusCode, 401);
+
+  const { code } = (await app.inject({ method: 'POST', url: `/api/users/${sam.id}/pair`, headers: { cookie: adminCookie } })).json();
+  const r = await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code } });
+  assert.equal(r.json().user.username, 'sam');
+  await app.close();
+});
