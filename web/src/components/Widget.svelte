@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { post } from '../lib/api.ts';
+  import { post, SERVICE_CHANGED } from '../lib/api.ts';
   import { app, integration, linkTarget, service } from '../lib/store.svelte.ts';
   import type { WidgetData, WidgetInstance } from '../lib/types.ts';
   import Blocks from './Blocks.svelte';
@@ -91,9 +91,19 @@
     tick();
     const onVis = () => document.visibilityState === 'visible' && load();
     document.addEventListener('visibilitychange', onVis);
+    // Something was switched (here, in another widget or in the search): show it everywhere.
+    let soon: ReturnType<typeof setTimeout>;
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent).detail !== widget.service) return;
+      clearTimeout(soon);
+      soon = setTimeout(load, 400); // give the device a moment to report its new state
+    };
+    window.addEventListener(SERVICE_CHANGED, onChanged);
     return () => {
       clearTimeout(timer);
+      clearTimeout(soon);
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener(SERVICE_CHANGED, onChanged);
     };
   });
 

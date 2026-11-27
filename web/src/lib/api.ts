@@ -30,8 +30,13 @@ export const post = <T = any>(path: string, body: unknown = {}) => api<T>(path, 
 export const put = <T = any>(path: string, body: unknown = {}) => api<T>(path, { method: 'PUT', body });
 export const del = <T = any>(path: string) => api<T>(path, { method: 'DELETE' });
 
+/** Fired after every action, so all widgets of that service refresh – not only the one clicked. */
+export const SERVICE_CHANGED = 'kompass:service-changed';
+
 export async function runAction(a: ActionRef, extra: Record<string, unknown> = {}): Promise<{ ok: boolean; message?: string }> {
-  return post('/actions', { service: a.service, action: a.action, params: { ...(a.params ?? {}), ...extra } });
+  const r = await post<{ ok: boolean; message?: string }>('/actions', { service: a.service, action: a.action, params: { ...(a.params ?? {}), ...extra } });
+  window.dispatchEvent(new CustomEvent(SERVICE_CHANGED, { detail: a.service }));
+  return r;
 }
 
 export type SearchEvent =
