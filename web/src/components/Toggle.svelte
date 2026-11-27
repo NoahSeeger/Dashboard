@@ -12,7 +12,10 @@
   let on = $state(false);
   let level = $state(0);
   let busy = $state(false);
-  let dragging = false;
+  /** Sliders the user is moving right now: refreshes must not pull them out of the hand. */
+  const adjusting = { level: false, kelvin: false };
+  /** Last brightness seen while on, so switching on does not show 0 % until the device reports. */
+  let lastLevel = 0;
   // Colour, white tone, effect … stay folded away so widgets with many lights remain calm.
   let expanded = $state(false);
   const extras = $derived(Boolean(item.color || item.kelvin || item.choices?.length) && !item.readonly);
@@ -52,9 +55,14 @@
   $effect(() => {
     void holdExpired;
     on = confirmed('on', item.on) as boolean;
-    if (!dragging) level = confirmed('level', item.slider?.value ?? 0) as number;
+    if (item.on && item.slider?.value) lastLevel = item.slider.value;
+    if (!adjusting.level) level = confirmed('level', item.slider?.value ?? 0) as number;
     color = confirmed('color', item.color?.value ?? '') as string;
-    kelvin = confirmed('kelvin', item.kelvin?.value ?? Math.round(((item.kelvin?.min ?? 0) + (item.kelvin?.max ?? 0)) / 2)) as number;
+    // No white tone reported (colour mode, or the lamp is just switching): keep the slider where it is.
+    if (!adjusting.kelvin && item.kelvin) {
+      if (item.kelvin.value != null) kelvin = confirmed('kelvin', item.kelvin.value) as number;
+      else if (!kelvin) kelvin = Math.round((item.kelvin.min + item.kelvin.max) / 2 / 100) * 100;
+    }
   });
 
   const unit = $derived(item.slider?.unit === '%' ? '%' : (item.slider?.unit ?? ''));
@@ -66,7 +74,10 @@
     // Send the wanted state, not "toggle"; the real state comes back via the refresh after every action.
     const want = !on;
     on = want;
-    hold({ on: want });
+    // A lamp comes back at its last brightness and goes to 0 when off – show that right away.
+    const dims = item.slider?.unit === '%';
+    if (dims) level = want ? lastLevel || level : 0;
+    hold({ on: want, ...(dims && (want ? level > 0 : true) ? { level } : {}) });
     try {
       const r = await runAction(item.action, { on: want });
       if (!r.ok) fail(r.message);
@@ -98,7 +109,7 @@
   }
 
   async function slide() {
-    dragging = false;
+    adjusting.level = false;
     if (!item.slider) return;
     const isPercent = item.slider.unit === '%';
     if (isPercent) on = level > 0;
@@ -138,9 +149,9 @@
         step={item.slider.unit === '°C' ? 0.5 : 1}
         bind:value={level}
         use:rangeFill={level}
-        oninput={() => (dragging = true)}
+        oninput={() => (adjusting.level = true)}
         onchange={slide}
-        onblur={() => (dragging = false)}
+        onblur={() => (adjusting.level = false)}
         aria-label="{item.title}: {item.slider.action.label}"
       />
       <span class="val">{level.toLocaleString('de-DE')}<small>{unit}</small></span>
@@ -171,7 +182,9 @@
             max={k.max}
             step={100}
             bind:value={kelvin}
-            onchange={() => ((color = ''), apply(k.action, kelvin, { kelvin, color: '' }))}
+            oninput={() => (adjusting.kelvin = true)}
+            onchange={() => ((adjusting.kelvin = false), (color = ''), apply(k.action, kelvin, { kelvin, color: '' }))}
+            onblur={() => (adjusting.kelvin = false)}
             aria-label="{item.title}: Weißton in Kelvin"
           />
           <span class="val">{kelvin.toLocaleString('de-DE')}<small> K</small></span>
