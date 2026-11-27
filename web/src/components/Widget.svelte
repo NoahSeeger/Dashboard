@@ -24,22 +24,14 @@
     dragging?: boolean;
   } = $props();
 
-  /** Keyboard alternative to dragging: arrow keys on the move handle. */
+  /** Keyboard alternative to dragging: arrow keys on the handle move, Shift + ←/→ changes the width. */
   function moveKey(e: KeyboardEvent) {
     const dir = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[e.key as 'ArrowLeft'];
     if (!dir) return;
     e.preventDefault();
-    onmove(dir);
+    if (e.shiftKey && (dir === 'left' || dir === 'right')) onresize((widget.w ?? 3) + (dir === 'left' ? -1 : 1));
+    else onmove(dir);
   }
-
-  /** Width presets on the 12-column grid. */
-  const SIZES = [
-    { w: 3, label: '¼' },
-    { w: 4, label: '⅓' },
-    { w: 6, label: '½' },
-    { w: 8, label: '⅔' },
-    { w: 12, label: '1' },
-  ];
 
   let data = $state<WidgetData | null>(null);
   let error = $state('');
@@ -107,7 +99,7 @@
   {#if !isClock || app.editing}
     <header>
       {#if app.editing}
-        <button class="grip" title="Ziehen oder mit den Pfeiltasten verschieben" aria-label="{title} verschieben (Pfeiltasten)" onkeydown={moveKey}><Glyph name="grip" /></button>
+        <button class="grip" title="Ziehen zum Verschieben · Pfeiltasten: verschieben · Shift + ←/→: Breite" aria-label="{title} verschieben (Pfeiltasten, Shift für Breite)" onkeydown={moveKey}><Glyph name="grip" /></button>
       {/if}
       {#if icon}<span class="icon-tile"><Icon name={icon} label={title} size={26} /></span>{/if}
       <div class="head-text">
@@ -121,24 +113,8 @@
         {#if data?.summary}<div class="summary clamp-2" title={data.summary}>{data.summary}</div>{:else if winfo && !widget.builtin}<div class="summary">{winfo.name}</div>{/if}
       </div>
       {#if app.editing}
-        <div class="edit-tools">
-          <label class="size">
-            <span class="sr-only">Breite von {title}</span>
-            <select value={widget.w ?? 3} onchange={(e) => onresize(Number(e.currentTarget.value))} title="Breite">
-              {#each SIZES as sz}<option value={sz.w}>{sz.label === '1' ? 'Voll' : sz.label}</option>{/each}
-              {#if !SIZES.some((sz) => sz.w === (widget.w ?? 3))}<option value={widget.w}>{widget.w}/12</option>{/if}
-            </select>
-          </label>
-          <div class="moves" role="group" aria-label="{title} verschieben">
-            <button class="icon-btn small" aria-label="Nach links" title="Nach links" onclick={() => onmove('left')}><Glyph name="chevronLeft" size={15} /></button>
-            <button class="icon-btn small up" aria-label="Nach oben" title="Nach oben" onclick={() => onmove('up')}><Glyph name="chevronDown" size={15} /></button>
-            <button class="icon-btn small" aria-label="Nach unten" title="Nach unten" onclick={() => onmove('down')}><Glyph name="chevronDown" size={15} /></button>
-            <button class="icon-btn small" aria-label="Nach rechts" title="Nach rechts" onclick={() => onmove('right')}><Glyph name="chevronRight" size={15} /></button>
-          </div>
-          <span class="spacer"></span>
-          <button class="icon-btn small" aria-label="{title} bearbeiten" title="Einstellungen" onclick={onedit}><Glyph name="settings" size={16} /></button>
-          <button class="icon-btn small danger" aria-label="{title} entfernen" title="Entfernen" onclick={onremove}><Glyph name="trash" size={16} /></button>
-        </div>
+        <button class="icon-btn small" aria-label="{title} bearbeiten" title="Einstellungen" onclick={onedit}><Glyph name="settings" size={16} /></button>
+        <button class="icon-btn small danger" aria-label="{title} entfernen" title="Entfernen" onclick={onremove}><Glyph name="trash" size={16} /></button>
       {:else}
         {#if toneClass}<span class="dot bg-{toneClass}" title={status?.message ?? ''}></span>{/if}
         {#if !isClock}
@@ -166,7 +142,6 @@
 
 <style>
   .widget {
-    container: widget / inline-size; /* edit tools adapt to the widget's own width */
     padding: calc(18px * var(--space));
     display: flex;
     flex-direction: column;
@@ -199,10 +174,6 @@
     gap: 11px;
     min-width: 0;
   }
-  .editing header {
-    flex-wrap: wrap;
-    row-gap: 10px;
-  }
   .widget:not(.editing):not(.bare):hover {
     border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
   }
@@ -224,6 +195,7 @@
     cursor: grab;
     color: var(--muted);
     display: grid;
+    touch-action: none; /* on phones the handle drags, the rest of the card scrolls */
   }
   .head-text {
     flex: 1;
@@ -255,44 +227,6 @@
     flex-direction: column;
     gap: calc(14px * var(--space));
     min-width: 0;
-  }
-  /* own row under the title, so the title stays readable and grabbable */
-  .edit-tools {
-    flex-basis: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 2px;
-    padding-top: 10px;
-    border-top: 1px dashed var(--border);
-    min-width: 0;
-  }
-  /* narrow widgets: width + settings + delete on top, the four arrows on their own row */
-  @container widget (max-width: 330px) {
-    .edit-tools .moves {
-      order: 10;
-      flex-basis: 100%;
-      margin-left: 0;
-      justify-content: space-between;
-    }
-  }
-  .size select {
-    height: 32px;
-    padding: 0 8px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    font-size: 13px;
-    cursor: pointer;
-  }
-  .moves {
-    display: flex;
-    margin-left: 4px;
-  }
-  .moves .up :global(svg) {
-    transform: rotate(180deg);
-  }
-  .spacer {
-    flex: 1;
   }
   .icon-btn.danger:hover {
     color: var(--bad);

@@ -45,7 +45,8 @@
   let ready = $state(false);
   const cols = $derived(gridWidth >= 980 ? GRID_COLUMNS : gridWidth >= 620 ? 6 : 1);
   const colW = $derived(cols ? (gridWidth - GAP * (cols - 1)) / cols : 0);
-  const canArrange = $derived(app.editing && cols === GRID_COLUMNS);
+  /** Columns and widths only exist on the full grid; narrower screens can still change the order. */
+  const canResize = $derived(app.editing && cols === GRID_COLUMNS);
 
   interface Drag {
     id: string;
@@ -68,8 +69,8 @@
         const d = drag?.id === w.id ? drag : null;
         return {
           id: w.id,
-          x: d ? d.targetX : (w.x ?? 0),
-          w: d ? d.targetW : (w.w ?? 3),
+          x: d && canResize ? d.targetX : (w.x ?? 0),
+          w: d && canResize ? d.targetW : (w.w ?? 3),
           // while moving, the pointer position decides the order
           y: d && d.mode === 'move' ? d.top : (w.y ?? 0),
           h: heights[w.id] ?? 180,
@@ -110,8 +111,11 @@
   }
 
   function startDrag(e: PointerEvent, w: WidgetInstance, mode: 'move' | 'resize') {
-    if (!canArrange || e.button !== 0) return;
-    if (mode === 'move' && (e.target as HTMLElement).closest('button, a, input, select, textarea, label, .resize')) return;
+    if (!app.editing || e.button !== 0 || (mode === 'resize' && !canResize)) return;
+    const target = e.target as HTMLElement;
+    const onGrip = Boolean(target.closest('.grip'));
+    // phones scroll by touching the card, so there only the handle drags
+    if (mode === 'move' && !onGrip && (!canResize || target.closest('button, a, input, select, textarea, label, .resize'))) return;
     const s = slots.get(w.id);
     if (!s) return;
     e.preventDefault();
@@ -138,8 +142,9 @@
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
     if (drag.mode === 'move') {
-      drag.left = drag.origLeft + dx;
       drag.top = drag.origTop + dy;
+      if (!canResize) return; // order only
+      drag.left = drag.origLeft + dx;
       drag.targetX = Math.min(Math.max(Math.round(drag.left / (colW + GAP)), 0), GRID_COLUMNS - drag.targetW);
     } else {
       const startX = slots.get(drag.id)?.x ?? 0;
@@ -151,8 +156,11 @@
     if (!drag) return;
     const w = page.widgets.find((x) => x.id === drag!.id);
     if (w) {
-      w.x = drag.targetX;
-      w.w = drag.targetW;
+      // on narrow screens x/w are scaled copies of the desktop layout and must not be stored
+      if (canResize) {
+        w.x = drag.targetX;
+        w.w = drag.targetW;
+      }
       if (drag.mode === 'move') w.y = drag.top;
     }
     drag = null;
@@ -226,6 +234,7 @@
     if (!w || !me) return;
     normalizeOrder();
     if (dir === 'left' || dir === 'right') {
+      if (!canResize) return;
       w.x = Math.min(Math.max((w.x ?? 0) + (dir === 'left' ? -1 : 1), 0), GRID_COLUMNS - (w.w ?? 3));
     } else {
       // swap order with the nearest widget above/below that shares columns
@@ -244,8 +253,13 @@
     });
   }
 
+  const FRACTIONS: Record<number, string> = { 3: '¼', 4: '⅓', 6: '½', 8: '⅔', 9: '¾', 12: 'volle Breite' };
+  const widthLabel = (w: number) => FRACTIONS[w] ?? `${w}/12`;
+
   function resize(id: string, width: number) {
     const x = page.widgets.find((x) => x.id === id);
+    if (!canResize) return;
+    width = Math.min(Math.max(width, 2), GRID_COLUMNS);
     if (x) {
       x.w = width;
       if ((x.x ?? 0) + width > GRID_COLUMNS) x.x = GRID_COLUMNS - width;
@@ -282,10 +296,10 @@
   {#if app.editing && cols !== GRID_COLUMNS}
     <div class="banner">Zum Verschieben und Skalieren das Fenster breiter machen – auf schmalen Bildschirmen werden Widgets untereinander angezeigt.</div>
   {:else if app.editing}
-    <p class="hint muted">Widgets mit der Maus an eine beliebige Stelle ziehen, Breite am rechten Rand anpassen.</p>
+    <p class="hint muted">{canResize ? 'Widgets an eine beliebige Stelle ziehen, Breite am rechten Rand anpassen.' : 'Am Griff ziehen, um die Reihenfolge zu ändern.'}</p>
   {/if}
 
-  <section class="grid" class:ready class:arranging={canArrange} aria-label="Widgets" bind:clientWidth={gridWidth} style="height:{gridHeight}px">
+  <section class="grid" class:ready class:arranging={canResize} aria-label="Widgets" bind:clientWidth={gridWidth} style="height:{gridHeight}px">
     {#if drag?.mode === 'move'}
       {@const s = slots.get(drag.id)}
       {#if s}<div class="placeholder" style="width:{widthPx(s.w)}px;height:{s.h}px;transform:translate({px(s.x)}px,{s.top}px)"></div>{/if}
@@ -316,7 +330,7 @@
           onmove={(dir) => move(w.id, dir)}
         />
         </div>
-        {#if canArrange}
+        {#if canResize}
           <div
             class="resize"
             role="separator"
@@ -327,6 +341,7 @@
             onpointerup={endDrag}
             onpointercancel={endDrag}
           ></div>
+          {#if drag?.id === w.id && drag.mode === 'resize'}<span class="width-badge">{widthLabel(drag.targetW)}</span>{/if}
         {/if}
       </div>
     {/each}
@@ -462,6 +477,19 @@
   .resize:hover::after,
   .resizing .resize::after {
     opacity: 1;
+  }
+  .width-badge {
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    transform: translateY(-50%);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: 600;
+    pointer-events: none;
   }
   .hint {
     margin: -8px 0 -6px;
