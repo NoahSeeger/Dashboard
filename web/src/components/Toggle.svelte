@@ -1,3 +1,11 @@
+<script module lang="ts">
+  type Values = { on: boolean; level: number; color: string; kelvin: number };
+  type Held = Partial<Values> & { at?: number };
+  /** What was just set, per device – shared by every control showing it (widgets, search), so all switch at once. */
+  const held = new Map<string, Held>();
+  const heldChanged = $state({ n: 0 });
+</script>
+
 <script lang="ts">
   import { rangeFill } from '../lib/actions.ts';
   import { runAction } from '../lib/api.ts';
@@ -28,12 +36,19 @@
   // old value (devices take a few seconds to report back) cannot make the control jump back and forth.
   // If the device has not confirmed within HOLD_MS, its reported state wins again.
   const HOLD_MS = 10_000;
-  type Values = { on: boolean; level: number; color: string; kelvin: number };
-  let pending: Partial<Values> & { at?: number } = {}; // plain object on purpose: not reactive
-  let holdExpired = $state(0);
+  // The action and its parameters (e.g. entity_id) identify the device.
+  const key = $derived(item.action ? `${item.action.service}:${JSON.stringify(item.action.params ?? {})}` : '');
+  let local: Held = {}; // controls without a device key keep their hold to themselves
+  function pending(): Held {
+    if (!key) return local;
+    let p = held.get(key);
+    if (!p) held.set(key, (p = {}));
+    return p;
+  }
   function hold(values: Partial<Values>) {
-    pending = { ...pending, ...values, at: Date.now() };
-    setTimeout(() => holdExpired++, HOLD_MS + 50);
+    Object.assign(pending(), values, { at: Date.now() });
+    heldChanged.n++;
+    setTimeout(() => heldChanged.n++, HOLD_MS + 50);
   }
   /** Devices round colours a little (HA converts to hue/saturation and back). */
   const sameColor = (a: string, b: string) => {
@@ -41,19 +56,20 @@
     const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
     return [0, 1, 2].every((i) => Math.abs(ch(a, i) - ch(b, i)) <= 16);
   };
-  const confirmed = (key: keyof Values, real: Values[typeof key]) => {
-    const want = pending[key];
+  const confirmed = (field: keyof Values, real: Values[typeof field]) => {
+    const p = pending();
+    const want = p[field];
     if (want === undefined) return real;
     const close =
-      key === 'color' ? sameColor(String(want), String(real)) : typeof want === 'number' ? Math.abs(want - Number(real)) <= (key === 'kelvin' ? 60 : 1) : want === real;
-    if (close || Date.now() - (pending.at ?? 0) > HOLD_MS) {
-      delete pending[key];
+      field === 'color' ? sameColor(String(want), String(real)) : typeof want === 'number' ? Math.abs(want - Number(real)) <= (field === 'kelvin' ? 60 : 1) : want === real;
+    if (close || Date.now() - (p.at ?? 0) > HOLD_MS) {
+      delete p[field];
       return real;
     }
     return want;
   };
   $effect(() => {
-    void holdExpired;
+    void heldChanged.n;
     on = confirmed('on', item.on) as boolean;
     if (item.on && item.slider?.value) lastLevel = item.slider.value;
     if (!adjusting.level) level = confirmed('level', item.slider?.value ?? 0) as number;
@@ -91,8 +107,9 @@
 
   /** A failed call: forget what was held and show the device's state again. */
   function fail(message?: string) {
-    pending = {};
-    holdExpired++;
+    if (key) held.delete(key);
+    else local = {};
+    heldChanged.n++;
     toast(message ?? 'Fehlgeschlagen', 'bad');
   }
 
