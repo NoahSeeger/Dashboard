@@ -133,3 +133,18 @@ test('X-Forwarded-For is ignored unless a proxy is trusted (login throttle canno
   assert.match((await attempt('203.0.113.99')).json().error, /Zu viele Versuche/);
   await app.close();
 });
+
+test('unexpected errors become a 500 without internals; validation errors stay 400', async () => {
+  const app = await setup();
+  app.get('/api/boom', async () => (undefined as any).secretInternals);
+  app.get('/api/invalid', async () => {
+    throw new Error('Name fehlt');
+  });
+  let r = await app.inject({ url: '/api/boom' });
+  assert.equal(r.statusCode, 500);
+  assert.doesNotMatch(r.body, /secretInternals|undefined/);
+  r = await app.inject({ url: '/api/invalid' });
+  assert.equal(r.statusCode, 400);
+  assert.equal(r.json().error, 'Name fehlt');
+  await app.close();
+});

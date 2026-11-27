@@ -104,11 +104,15 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   app.setErrorHandler((err: any, req, reply) => {
     // Our own validation errors ("Name fehlt") are thrown as plain Errors → 400.
     // Fastify errors carry statusCode; anything >= 500 or without a message is a bug.
-    const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 400;
+    // Programming errors (TypeError & co.) are bugs too: 500, details only in the log.
+    const bug = !err.statusCode && (err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError);
+    const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : bug ? 500 : 400;
     const where = `${req.method} ${req.url.split('?')[0]}`;
-    if (status >= 500) httpLog.error(`Serverfehler bei ${where}`, { ...errorDetails(err), user: req.user?.username });
-    else if (err instanceof TypeError || err instanceof ReferenceError) httpLog.error(`Unerwarteter Fehler bei ${where}`, { ...errorDetails(err), user: req.user?.username });
-    else httpLog.debug(`Abgelehnt ${where}: ${err.message}`, { status, user: req.user?.username });
+    if (status >= 500) {
+      httpLog.error(`Serverfehler bei ${where}`, { ...errorDetails(err), user: req.user?.username });
+      return reply.status(status).send({ error: 'Interner Fehler – Details stehen im Server-Log' });
+    }
+    httpLog.debug(`Abgelehnt ${where}: ${err.message}`, { status, user: req.user?.username });
     reply.status(status).send({ error: err.message ?? String(err) });
   });
 
