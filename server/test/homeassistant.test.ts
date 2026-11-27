@@ -58,25 +58,25 @@ test('Home Assistant: controls come from what each entity supports', async () =>
         .flatMap((e) => (e.type === 'results' ? e.results : []));
 
     const lamp = (await search('hauptlampe')).find((r: any) => r.id === 'ha:light.schlafzimmer_hauptlampe');
-    const rows = lamp.toggle.choices.map((c: any) => c.label);
-    assert.deepEqual(rows, ['Farbe', 'Weißton', 'Effekt']);
-    const white = lamp.toggle.choices[1].options.map((o: any) => Number(o.value));
-    assert.equal(Math.min(...white), 2700);
-    assert.equal(lamp.toggle.choices[2].options[1].value, 'Kerze');
+    assert.equal(lamp.toggle.color.presets.length, 8);
+    assert.deepEqual([lamp.toggle.kelvin.min, lamp.toggle.kelvin.max], [2500, 6500], "the lamp's own range");
+    assert.deepEqual(lamp.toggle.choices.map((c: any) => c.label), ['Effekt']);
+    assert.equal(lamp.toggle.choices[0].options[1].value, 'Kerze');
 
     const flur = (await search('flur')).find((r: any) => r.id === 'ha:light.flur');
-    assert.equal(flur.toggle.choices, undefined, 'on/off lights get no colour buttons');
+    assert.equal(flur.toggle.color, undefined, 'on/off lights get no colour controls');
+    assert.equal(flur.toggle.kelvin, undefined);
 
     const preset = (await search('voreinstellung')).find((r: any) => r.id === 'ha:select.hauptlampe_voreinstellung');
     assert.deepEqual(preset.toggle.choices[0].options.map((o: any) => o.value), ['Lesen', 'Entspannen']);
 
     const act = async (params: Record<string, unknown>) =>
       (await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'ha', action: 'set', params } })).json();
-    assert.equal((await act({ entity_id: 'light.schlafzimmer_hauptlampe', attr: 'color_name', value: 'red' })).ok, true);
+    assert.equal((await act({ entity_id: 'light.schlafzimmer_hauptlampe', attr: 'rgb', value: '#ff8000' })).ok, true);
     assert.equal((await act({ entity_id: 'select.hauptlampe_voreinstellung', attr: 'option', value: 'Entspannen' })).ok, true);
     assert.equal((await act({ entity_id: 'light.flur', attr: 'hvac_mode', value: 'heat' })).ok, false, 'attribute must fit the entity');
     assert.deepEqual(ha.calls, [
-      { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe', color_name: 'red' } },
+      { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe', rgb_color: [255, 128, 0] } },
       { path: '/api/services/select/select_option', body: { entity_id: 'select.hauptlampe_voreinstellung', option: 'Entspannen' } },
     ]);
   } finally {
@@ -88,7 +88,7 @@ test('Home Assistant: controls come from what each entity supports', async () =>
 test('commands in the search: word order and filler words do not matter', async () => {
   const { parseCommand } = await import('../src/integrations/ha-command.ts');
   for (const q of ['hauptlampe rot', 'Hauptlampe auf rot', 'mach die Hauptlampe rot', 'rot hauptlampe', 'Hauptlampe rot machen'])
-    assert.deepEqual(parseCommand(q), { rest: 'hauptlampe', intent: { kind: 'color', value: 'red', label: 'Rot' } }, q);
+    assert.deepEqual(parseCommand(q), { rest: 'hauptlampe', intent: { kind: 'color', value: '#ff3b30', label: 'Rot' } }, q);
   assert.equal(parseCommand('wohnzimmer 30 %')?.intent.kind, 'brightness');
   assert.equal(parseCommand('schalte das Licht im Flur aus')?.rest, 'licht flur');
   assert.equal(parseCommand('hauptlampe'), null, 'no command word');
@@ -109,14 +109,18 @@ test('commands in the search: word order and filler words do not matter', async 
         .flatMap((e) => (e.type === 'results' ? e.results : []))[0];
 
     const red = await first('mach die hauptlampe rot');
-    assert.equal(red.title, 'Schlafzimmer Hauptlampe: Rot');
-    assert.equal(red.runOnEnter, true);
-    assert.deepEqual(red.actions[0].params, { entity_id: 'light.schlafzimmer_hauptlampe', attr: 'color_name', value: 'red' });
+    assert.equal(red.id, 'ha:light.schlafzimmer_hauptlampe', 'the normal row, not a separate result');
+    assert.ok(red.toggle, 'with its usual controls');
+    assert.equal(red.enter.label, 'Rot');
+    assert.deepEqual(red.enter.action.params, { entity_id: 'light.schlafzimmer_hauptlampe', attr: 'rgb', value: '#ff3b30' });
 
-    assert.notEqual((await first('flur rot'))?.id, 'ha-cmd:light.flur', 'an on/off light cannot turn red');
+    const kalt = await first('hauptlampe kalt');
+    assert.equal(kalt.enter.action.params.value, 6500, "kalt = the lamp's coldest white");
+
+    assert.equal((await first('flur rot'))?.enter, undefined, 'an on/off light cannot turn red');
     const off = await first('flur aus');
-    assert.equal(off.id, 'ha-cmd:light.flur');
-    await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: off.actions[0] });
+    assert.equal(off.id, 'ha:light.flur');
+    await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: off.enter.action });
     assert.deepEqual(ha.calls.at(-1), { path: '/api/services/light/turn_off', body: { entity_id: 'light.flur' } });
   } finally {
     await app.close();

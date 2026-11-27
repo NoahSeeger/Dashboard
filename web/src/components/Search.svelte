@@ -347,9 +347,9 @@
       if (it.group !== 'Präfixe' && it.id !== 'calc' && it.id !== 'ai:ask') onclose();
       return;
     }
-    if (it.runOnEnter && it.actions?.[0]) {
-      runAction(it.actions[0])
-        .then((r) => toast(r.ok ? (r.message ?? `${it.title} – erledigt`) : (r.message ?? 'Fehlgeschlagen'), r.ok ? 'ok' : 'bad'))
+    if (it.enter) {
+      runAction(it.enter.action)
+        .then((r) => toast(r.ok ? `${it.title}: ${it.enter!.label}` : (r.message ?? 'Fehlgeschlagen'), r.ok ? 'ok' : 'bad'))
         .catch((e) => toast(e.message, 'bad'));
       onclose();
       return;
@@ -515,8 +515,9 @@
                   <span class="lead glyph"><Glyph name={it.glyph ?? (it.kind === 'web' ? 'globe' : 'box')} /></span>
                 {/if}
                 {#if it.toggle}
-                  <div class="toggle-wrap"><Toggle item={it.toggle} compact /></div>
-                  {#if selected?.id === it.id && it.toggle.action && !it.toggle.readonly}<span class="kbd">↵&nbsp;schalten</span>{/if}
+                  <div class="toggle-wrap"><Toggle item={it.toggle} compact open={selected?.id === it.id} /></div>
+                  {#if selected?.id === it.id && it.enter}<span class="kbd">↵&nbsp;{it.enter.label}</span>
+                  {:else if selected?.id === it.id && it.toggle.action && !it.toggle.readonly}<span class="kbd">↵&nbsp;schalten</span>{/if}
                 {:else}
                   <div class="main">
                     <div class="title">{it.title}</div>

@@ -1,7 +1,7 @@
 import { defineIntegration } from './types.ts';
 import type { Context } from './types.ts';
 import { bestScore, normalize } from '../lib/match.ts';
-import { parseCommand, type Intent } from './ha-command.ts';
+import { COLOR_PRESETS, parseCommand, type Intent } from './ha-command.ts';
 import type { ActionRef, ChoiceRow, FieldDef, SearchResult, StatItem, ToggleItem } from '../shared/types.ts';
 
 /** Words people type in German/English, mapped to Home Assistant domains. */
@@ -26,22 +26,6 @@ const TOGGLEABLE = new Set(['light', 'switch', 'fan', 'input_boolean', 'automati
 const CHOOSABLE = new Set(['select', 'input_select']);
 const SEARCHABLE = new Set([...TOGGLEABLE, ...CHOOSABLE, 'scene', 'script', 'sensor', 'binary_sensor', 'person', 'button', 'input_button']);
 
-/** Colours offered for colour lights; values are CSS colour names, which HA's light.turn_on understands (color_name). */
-const COLORS = [
-  ['Rot', 'red'],
-  ['Orange', 'orange'],
-  ['Gelb', 'gold'],
-  ['Grün', 'limegreen'],
-  ['Türkis', 'turquoise'],
-  ['Blau', 'blue'],
-  ['Lila', 'purple'],
-  ['Pink', 'hotpink'],
-].map(([label, value]) => ({ label, value, swatch: value }));
-const WHITE_TONES: [string, number][] = [
-  ['Warm', 2700],
-  ['Neutral', 4000],
-  ['Kalt', 6500],
-];
 const HVAC_LABEL: Record<string, string> = { off: 'Aus', heat: 'Heizen', cool: 'Kühlen', heat_cool: 'Auto', auto: 'Auto', dry: 'Entfeuchten', fan_only: 'Lüften' };
 
 const DOMAIN_LABEL: Record<string, string> = {
@@ -147,6 +131,14 @@ function toToggle(ctx: Context, e: any): ToggleItem {
       action: { service: ctx.service.id, action: 'brightness', params: { entity_id: e.entity_id }, label: 'Helligkeit' },
     };
   }
+  const set = (attr: string, label: string): ActionRef => ({ service: ctx.service.id, action: 'set', params: { entity_id: e.entity_id, attr }, label });
+  if (d === 'light' && hasColor(modes)) {
+    item.color = { value: a.rgb_color ? toHex(a.rgb_color) : undefined, presets: COLOR_PRESETS.map(({ label, value }) => ({ label, value })), action: set('rgb', 'Farbe') };
+  }
+  if (d === 'light' && modes.includes('color_temp')) {
+    const { min, max } = kelvinRange(a);
+    item.kelvin = { value: a.color_mode === 'color_temp' ? a.color_temp_kelvin : undefined, min, max, action: set('color_temp_kelvin', 'Weißton') };
+  }
   item.choices = choicesFor(ctx, e);
   if (d === 'climate' && a.temperature != null) {
     item.slider = {
@@ -169,6 +161,14 @@ function toToggle(ctx: Context, e: any): ToggleItem {
   return item;
 }
 
+const hasColor = (modes: string[]) => modes.some((m) => ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'].includes(m));
+const kelvinRange = (a: any) => ({ min: a.min_color_temp_kelvin ?? 2000, max: a.max_color_temp_kelvin ?? 6500 });
+const toHex = (rgb: number[]) => '#' + rgb.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('');
+function fromHex(hex: string): number[] | undefined {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : undefined;
+}
+
 /** Extra controls derived from what the entity reports it supports – no per-device code. */
 function choicesFor(ctx: Context, e: any): ChoiceRow[] | undefined {
   const d = domainOf(e.entity_id);
@@ -176,14 +176,6 @@ function choicesFor(ctx: Context, e: any): ChoiceRow[] | undefined {
   const set = (attr: string, label: string): ActionRef => ({ service: ctx.service.id, action: 'set', params: { entity_id: e.entity_id, attr }, label });
   const rows: ChoiceRow[] = [];
   if (d === 'light') {
-    const modes: string[] = a.supported_color_modes ?? [];
-    if (modes.some((m) => ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'].includes(m))) rows.push({ label: 'Farbe', options: COLORS, action: set('color_name', 'Farbe') });
-    if (modes.includes('color_temp')) {
-      const min = a.min_color_temp_kelvin ?? 2000;
-      const max = a.max_color_temp_kelvin ?? 6500;
-      const options = WHITE_TONES.map(([label, k]) => ({ label, value: String(Math.min(Math.max(k, min), max)) }));
-      rows.push({ label: 'Weißton', options, action: set('color_temp_kelvin', 'Weißton') });
-    }
     const effects: string[] = a.effect_list ?? [];
     if (effects.length && effects.length <= 20) rows.push({ label: 'Effekt', value: a.effect, options: effects.map((x) => ({ label: x, value: x })), action: set('effect', 'Effekt') });
   }
@@ -203,8 +195,11 @@ function commandFor(ctx: Context, e: any, intent: Intent): ActionRef | undefined
   const ref = (action: string, params: Record<string, unknown>): ActionRef => ({ service: ctx.service.id, action, params: { entity_id: e.entity_id, ...params }, label: 'Ausführen', tone: 'accent' });
   if (intent.kind === 'on' || intent.kind === 'off') return TOGGLEABLE.has(d) && d !== 'automation' ? ref('power', { on: intent.kind === 'on' }) : undefined;
   if (d !== 'light') return undefined;
-  if (intent.kind === 'color') return modes.some((m) => ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'].includes(m)) ? ref('set', { attr: 'color_name', value: intent.value }) : undefined;
-  if (intent.kind === 'white') return modes.includes('color_temp') ? ref('set', { attr: 'color_temp_kelvin', value: intent.kelvin }) : undefined;
+  if (intent.kind === 'color') return hasColor(modes) ? ref('set', { attr: 'rgb', value: intent.value }) : undefined;
+  if (intent.kind === 'white' && modes.includes('color_temp')) {
+    const { min, max } = kelvinRange(e.attributes);
+    return ref('set', { attr: 'color_temp_kelvin', value: Math.round((min + (max - min) * intent.position) / 100) * 100 });
+  }
   if (intent.kind === 'brightness') return modes.some((m) => m !== 'onoff') ? ref('brightness', { value: intent.value }) : undefined;
   return undefined;
 }
@@ -442,20 +437,15 @@ export default defineIntegration({
     }
     results.sort((a, b) => b.score - a.score);
     if (cmd) {
-      // The best matching device that can actually do it gets the command as first result.
-      const target = results.map((r) => all.find((e) => `ha:${e.entity_id}` === r.id)).find((e) => commandFor(ctx, e, cmd.intent));
-      if (target) {
-        const name = target.attributes?.friendly_name ?? target.entity_id;
-        results.unshift({
-          id: `ha-cmd:${target.entity_id}`,
-          title: `${name}: ${cmd.intent.label}`,
-          subtitle: 'Enter führt aus',
-          group: `${ctx.service.name} · Befehl`,
-          kind: 'entity',
-          score: 0.99,
-          actions: [commandFor(ctx, target, cmd.intent)!],
-          runOnEnter: true,
-        });
+      // The best matching device that can do it keeps its normal row, moves to the top, and Enter runs the command.
+      for (const r of results) {
+        const e = all.find((x) => `ha:${x.entity_id}` === r.id);
+        const action = e && commandFor(ctx, e, cmd.intent);
+        if (!action) continue;
+        r.enter = { label: cmd.intent.label, action };
+        r.score = 0.99;
+        results.sort((x, y) => y.score - x.score);
+        break;
       }
     }
     return results.slice(0, q.explicit ? 30 : 10);
@@ -503,7 +493,7 @@ export default defineIntegration({
       const d = domainOf(id);
       const v = String(p.value ?? '');
       if (!v) throw new Error('Kein Wert');
-      if (p.attr === 'color_name' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, color_name: v });
+      if (p.attr === 'rgb' && d === 'light' && fromHex(v)) await callService(ctx, 'light', 'turn_on', { entity_id: id, rgb_color: fromHex(v) });
       else if (p.attr === 'color_temp_kelvin' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, color_temp_kelvin: Number(v) });
       else if (p.attr === 'effect' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, effect: v });
       else if (p.attr === 'hvac_mode' && d === 'climate') await callService(ctx, 'climate', 'set_hvac_mode', { entity_id: id, hvac_mode: v });

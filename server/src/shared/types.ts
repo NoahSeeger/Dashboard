@@ -56,7 +56,11 @@ export interface ToggleItem {
   action?: ActionRef;
   /** Optional slider (e.g. brightness). The value is passed as params.value. */
   slider?: { value: number; min: number; max: number; unit?: string; action: ActionRef };
-  /** Further settings as buttons (colour, white tone, effect, mode …). The option's value is passed as params.value. */
+  /** Colour lights: quick colours plus a free colour picker. The hex value is passed as params.value. */
+  color?: { value?: string; presets: { label: string; value: string }[]; action: ActionRef };
+  /** White tone in Kelvin, within the device's own range. */
+  kelvin?: { value?: number; min: number; max: number; action: ActionRef };
+  /** Further settings as buttons (effect, mode, select options …). The option's value is passed as params.value. */
   choices?: ChoiceRow[];
   readonly?: boolean;
 }
@@ -65,8 +69,7 @@ export interface ChoiceRow {
   label: string;
   /** Currently active option, if known. */
   value?: string;
-  /** swatch = CSS colour: shown as a colour dot instead of text. */
-  options: { label: string; value: string; swatch?: string }[];
+  options: { label: string; value: string }[];
   action: ActionRef;
 }
 
@@ -130,8 +133,8 @@ export interface SearchResult {
   /** 0..1, relevance as computed by the provider. */
   score: number;
   actions?: ActionRef[];
-  /** Enter runs actions[0] right away (commands like "hauptlampe rot"). */
-  runOnEnter?: boolean;
+  /** A typed command for this result ("hauptlampe rot"): Enter runs it instead of the default. */
+  enter?: { label: string; action: ActionRef };
   toggle?: ToggleItem;
   detail?: SearchDetail;
 }
