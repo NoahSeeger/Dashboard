@@ -36,22 +36,11 @@ export const del = <T = any>(path: string) => api<T>(path, { method: 'DELETE' })
  */
 const SERVICE_CHANGED = 'kompass:service-changed';
 
-/**
- * Calls fn after an action on a service – twice: right away, and again once slow devices
- * (Wi-Fi bulbs take a few seconds) have reported their new state. Returns the cleanup.
- */
+/** Calls fn after an action on a service (the server already waited for the device to report). Returns the cleanup. */
 export function onServiceChanged(fn: (service: string) => void): () => void {
-  let timers: ReturnType<typeof setTimeout>[] = [];
-  const handler = (e: Event) => {
-    timers.forEach(clearTimeout);
-    const service = (e as CustomEvent<string>).detail;
-    timers = [600, 4000].map((ms) => setTimeout(() => fn(service), ms));
-  };
+  const handler = (e: Event) => fn((e as CustomEvent<string>).detail);
   window.addEventListener(SERVICE_CHANGED, handler);
-  return () => {
-    timers.forEach(clearTimeout);
-    window.removeEventListener(SERVICE_CHANGED, handler);
-  };
+  return () => window.removeEventListener(SERVICE_CHANGED, handler);
 }
 
 export async function runAction(a: ActionRef, extra: Record<string, unknown> = {}): Promise<{ ok: boolean; message?: string }> {

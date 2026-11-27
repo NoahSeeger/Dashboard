@@ -449,16 +449,13 @@ export default defineIntegration({
   },
 
   actions: {
-    /** Switch to a wanted state; without params.on it flips the current (fresh) state. */
+    /** Switch to the wanted state (params.on) – never "toggle", so fast clicks cannot end up inverted. */
     async power(ctx, p) {
       const id = String(p.entity_id);
       const d = domainOf(id);
       if (!TOGGLEABLE.has(d)) throw new Error('Lässt sich nicht schalten');
-      let on = p.on;
-      if (typeof on !== 'boolean') {
-        const e = (await states(ctx, true)).find((s) => s.entity_id === id);
-        on = !(e && isOn(e));
-      }
+      if (typeof p.on !== 'boolean') throw new Error('An oder aus?');
+      const on = p.on;
       const service =
         d === 'cover' ? (on ? 'open_cover' : 'close_cover') : d === 'lock' ? (on ? 'lock' : 'unlock') : d === 'vacuum' ? (on ? 'start' : 'return_to_base') : on ? 'turn_on' : 'turn_off';
       await callService(ctx, d, service, { entity_id: id }, (e) => isOn(e) === on);

@@ -102,7 +102,8 @@ test('Home Assistant: controls come from what each entity supports', async () =>
     const power = async (params: Record<string, unknown>) =>
       app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'ha', action: 'power', params } });
     await power({ entity_id: 'light.schlafzimmer_hauptlampe', on: true });
-    await power({ entity_id: 'light.schlafzimmer_hauptlampe' });
+    await power({ entity_id: 'light.schlafzimmer_hauptlampe', on: false });
+    assert.equal((await power({ entity_id: 'light.schlafzimmer_hauptlampe' })).json().ok, false, 'no "toggle" without a wanted state');
     assert.deepEqual(ha.calls, [
       { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe', rgb_color: [255, 128, 0] } },
       { path: '/api/services/select/select_option', body: { entity_id: 'select.hauptlampe_voreinstellung', option: 'Entspannen' } },
