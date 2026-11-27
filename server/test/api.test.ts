@@ -8,7 +8,7 @@ import { buildApp } from '../src/app.ts';
 async function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'kompass-api-'));
   writeFileSync(join(dir, 'kompass.yaml'), 'services:\n  - id: website\n    type: website\n    name: Router\n    url: http://127.0.0.1:1\n');
-  const { app } = await buildApp({ configDir: dir, healthChecks: false });
+  const { app } = await buildApp({ configDir: dir, healthChecks: false, passwordLogin: true });
   return app;
 }
 
@@ -177,5 +177,18 @@ test('pairing links sign in a device exactly once and expire', async () => {
   const old = ctx.auth.createPairCode(user.id);
   ctx.db.prepare('UPDATE pair_codes SET expires_at = 0').run();
   assert.equal((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: old } })).statusCode, 400, 'expired');
+  await app.close();
+});
+
+test('password login is off by default: no setup, no login, only pairing', async () => {
+  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-nopw-')), healthChecks: false });
+  assert.equal((await app.inject({ url: '/api/auth/state' })).json().passwordLogin, false);
+  let r = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'eve', password: 'geheim123' } });
+  assert.equal(r.statusCode, 403, 'nobody can claim a fresh install from the network');
+  assert.equal(ctx.auth.userCount(), 0);
+  await ctx.auth.createUser('nowisch', 'geheim123', '', true);
+  r = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'nowisch', password: 'geheim123' } });
+  assert.equal(r.statusCode, 403, 'even the right password is refused');
+  assert.equal(r.headers['set-cookie'], undefined);
   await app.close();
 });

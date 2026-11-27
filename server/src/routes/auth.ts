@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { requireAdmin, requireUser, type AppContext } from '../app.ts';
 import { SESSION_COOKIE, clearSessionCookie, setSessionCookie, toPublicUser, validateUsername } from '../auth.ts';
 import { verifyPassword } from '../lib/crypto.ts';
@@ -23,10 +23,15 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
 
   app.get('/auth/state', async (req) => ({
     setupRequired: auth.userCount() === 0,
+    passwordLogin: ctx.passwordLogin,
     user: req.user ? toPublicUser(req.user) : null,
   }));
 
-  app.post('/auth/setup', async (req, reply) => {
+  const passwordLoginOff = async (_req: unknown, reply: FastifyReply) => {
+    if (!ctx.passwordLogin) return reply.status(403).send({ error: 'Anmeldung per Passwort ist deaktiviert – koppel das Gerät mit „kompass pair“ auf dem Server' });
+  };
+
+  app.post('/auth/setup', { preHandler: passwordLoginOff }, async (req, reply) => {
     if (auth.userCount() > 0) return reply.status(409).send({ error: 'Ersteinrichtung bereits abgeschlossen' });
     const b = req.body as any;
     const user = await auth.createUser(b?.username, b?.password, b?.displayName, true);
@@ -35,7 +40,7 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
     return { user: toPublicUser(user) };
   });
 
-  app.post('/auth/login', async (req, reply) => {
+  app.post('/auth/login', { preHandler: passwordLoginOff }, async (req, reply) => {
     const b = req.body as any;
     let user;
     try {

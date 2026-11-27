@@ -8,6 +8,8 @@ interface AppState {
   user: UserPublic | null;
   /** Shown on the sign-in screen, e.g. why a pairing link did not work. */
   authError: string;
+  /** Username/password form enabled on the server (KOMPASS_PASSWORD_LOGIN); otherwise pairing only. */
+  passwordLogin: boolean;
   settings: AppSettings | null;
   integrations: IntegrationInfo[];
   services: ServicePublic[];
@@ -26,6 +28,7 @@ export const app: AppState = $state({
   phase: 'loading',
   user: null,
   authError: '',
+  passwordLogin: false,
   settings: null,
   integrations: [],
   services: [],
@@ -80,8 +83,9 @@ async function pairFromLink() {
 export async function boot() {
   try {
     if (app.route.startsWith('/pair/')) await pairFromLink();
-    const state = await get<{ setupRequired: boolean; user: UserPublic | null }>('/auth/state');
-    if (state.setupRequired) {
+    const state = await get<{ setupRequired: boolean; passwordLogin: boolean; user: UserPublic | null }>('/auth/state');
+    app.passwordLogin = state.passwordLogin;
+    if (state.setupRequired && state.passwordLogin) {
       app.phase = 'setup';
       return;
     }

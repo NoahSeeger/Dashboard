@@ -26,6 +26,7 @@ export interface AppContext {
   configDir: string;
   log: (msg: string) => void;
   trustedHeader?: string;
+  passwordLogin: boolean;
 }
 
 declare module 'fastify' {
@@ -42,6 +43,8 @@ export interface AppOptions {
   trustedHeader?: string;
   /** IPs/CIDRs of proxies that may set X-Forwarded-For/-Proto. Default: none. */
   trustProxy?: string | false;
+  /** Sign-in form with username/password. Off by default: devices are paired via `kompass pair`. */
+  passwordLogin?: boolean;
 }
 
 export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance; ctx: AppContext }> {
@@ -63,7 +66,7 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   const auth = new Auth(db);
   await loadPlugins(join(configDir, 'plugins'));
 
-  const ctx: AppContext = { db, auth, file, services, secrets, configDir, log, trustedHeader: opts.trustedHeader?.toLowerCase() };
+  const ctx: AppContext = { db, auth, file, services, secrets, configDir, log, trustedHeader: opts.trustedHeader?.toLowerCase(), passwordLogin: opts.passwordLogin ?? false };
 
   await app.register(cookie);
 

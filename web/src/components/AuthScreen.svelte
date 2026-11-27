@@ -10,8 +10,8 @@
   let error = $state('');
   let errorField = $state<'username' | 'password' | 'password2' | null>(null);
   let busy = $state(false);
-  let userInput: HTMLInputElement;
-  let passInput: HTMLInputElement;
+  let userInput: HTMLInputElement | undefined = $state();
+  let passInput: HTMLInputElement | undefined = $state();
   let pass2Input: HTMLInputElement | undefined = $state();
 
   async function submit(e: SubmitEvent) {
@@ -39,85 +39,99 @@
   }
 </script>
 
-<main class="wrap">
-  <form class="card box" onsubmit={submit}>
-    <div class="brand">
-      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>
-      <span>Kompass</span>
-    </div>
-    {#if setup}
-      <h1>Willkommen!</h1>
-      <p class="muted">Lege den Administrator-Account an. Damit verwaltest du später Dienste und weitere Benutzer.</p>
-    {:else}
-      <h1>Anmelden</h1>
-      <p class="muted">Du bleibst angemeldet, bis du dich abmeldest – auch nach einem Browser-Neustart.</p>
-    {/if}
-    {#if app.authError}<div class="banner bad" role="alert">{app.authError}</div>{/if}
+{#snippet logo()}
+  <div class="brand">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>
+    <span>Kompass</span>
+  </div>
+{/snippet}
 
-    <label class="field">
-      <span>Benutzername</span>
-      <input
-        bind:this={userInput}
-        class="input"
-        name="username"
-        autocomplete="username"
-        autocapitalize="none"
-        spellcheck="false"
-        required
-        placeholder="z. B. alex…"
-        aria-invalid={errorField === 'username'}
-        aria-describedby={errorField === 'username' ? 'auth-error' : undefined}
-        bind:value={username}
-      />
-      {#if errorField === 'username'}<small class="err" id="auth-error" role="alert">{error}</small>{/if}
-    </label>
-    {#if setup}
+<main class="wrap">
+  {#if !app.passwordLogin}
+    <div class="card box">
+      {@render logo()}
+      <h1>Gerät koppeln</h1>
+      <p class="muted">Dieses Gerät ist noch nicht angemeldet. Erzeuge auf dem Server einen Einmal-Link und öffne ihn hier:</p>
+      <code class="cmd">docker exec kompass kompass pair &lt;benutzername&gt;</code>
+      {#if app.authError}<div class="banner bad" role="alert">{app.authError}</div>{/if}
+    </div>
+  {:else}
+    <form class="card box" onsubmit={submit}>
+      {@render logo()}
+      {#if setup}
+        <h1>Willkommen!</h1>
+        <p class="muted">Lege den Administrator-Account an. Damit verwaltest du später Dienste und weitere Benutzer.</p>
+      {:else}
+        <h1>Anmelden</h1>
+        <p class="muted">Du bleibst angemeldet, bis du dich abmeldest – auch nach einem Browser-Neustart.</p>
+      {/if}
+      {#if app.authError}<div class="banner bad" role="alert">{app.authError}</div>{/if}
+
       <label class="field">
-        <span>Anzeigename (optional)</span>
-        <input class="input" name="name" autocomplete="name" placeholder="z. B. Alex…" bind:value={displayName} />
-      </label>
-    {/if}
-    <label class="field">
-      <span>Passwort</span>
-      <input
-        bind:this={passInput}
-        class="input"
-        type="password"
-        name="password"
-        autocomplete={setup ? 'new-password' : 'current-password'}
-        required
-        minlength={setup ? 8 : undefined}
-        aria-invalid={errorField === 'password'}
-        aria-describedby={errorField === 'password' ? 'auth-error' : setup ? 'pw-hint' : undefined}
-        bind:value={password}
-      />
-      {#if errorField === 'password'}<small class="err" id="auth-error" role="alert">{error}</small>{:else if setup}<small id="pw-hint">Mindestens 8 Zeichen</small>{/if}
-    </label>
-    {#if setup}
-      <label class="field">
-        <span>Passwort wiederholen</span>
+        <span>Benutzername</span>
         <input
-          bind:this={pass2Input}
+          bind:this={userInput}
+          class="input"
+          name="username"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+          placeholder="z. B. alex…"
+          aria-invalid={errorField === 'username'}
+          aria-describedby={errorField === 'username' ? 'auth-error' : undefined}
+          bind:value={username}
+        />
+        {#if errorField === 'username'}<small class="err" id="auth-error" role="alert">{error}</small>{/if}
+      </label>
+      {#if setup}
+        <label class="field">
+          <span>Anzeigename (optional)</span>
+          <input class="input" name="name" autocomplete="name" placeholder="z. B. Alex…" bind:value={displayName} />
+        </label>
+      {/if}
+      <label class="field">
+        <span>Passwort</span>
+        <input
+          bind:this={passInput}
           class="input"
           type="password"
-          name="password-repeat"
-          autocomplete="new-password"
+          name="password"
+          autocomplete={setup ? 'new-password' : 'current-password'}
           required
-          aria-invalid={errorField === 'password2'}
-          aria-describedby={errorField === 'password2' ? 'auth-error' : undefined}
-          bind:value={password2}
+          minlength={setup ? 8 : undefined}
+          aria-invalid={errorField === 'password'}
+          aria-describedby={errorField === 'password' ? 'auth-error' : setup ? 'pw-hint' : undefined}
+          bind:value={password}
         />
-        {#if errorField === 'password2'}<small class="err" id="auth-error" role="alert">{error}</small>{/if}
+        {#if errorField === 'password'}<small class="err" id="auth-error" role="alert">{error}</small>{:else if setup}<small id="pw-hint">Mindestens 8 Zeichen</small>{/if}
       </label>
-    {/if}
+      {#if setup}
+        <label class="field">
+          <span>Passwort wiederholen</span>
+          <input
+            bind:this={pass2Input}
+            class="input"
+            type="password"
+            name="password-repeat"
+            autocomplete="new-password"
+            required
+            aria-invalid={errorField === 'password2'}
+            aria-describedby={errorField === 'password2' ? 'auth-error' : undefined}
+            bind:value={password2}
+          />
+          {#if errorField === 'password2'}<small class="err" id="auth-error" role="alert">{error}</small>{/if}
+        </label>
+      {/if}
 
-    {#if error && !errorField}<div class="banner bad" role="alert">{error}</div>{/if}
+      {#if error && !errorField}<div class="banner bad" role="alert">{error}</div>{/if}
 
-    <button class="btn primary big" type="submit" disabled={busy}>
-      {#if busy}<span class="spinner"></span>{/if}
-      {busy ? (setup ? 'Lege an…' : 'Melde an…') : setup ? 'Administrator anlegen' : 'Anmelden'}
-    </button>
-  </form>
+      <button class="btn primary big" type="submit" disabled={busy}>
+        {#if busy}<span class="spinner"></span>{/if}
+        {busy ? (setup ? 'Lege an…' : 'Melde an…') : setup ? 'Administrator anlegen' : 'Anmelden'}
+      </button>
+    </form>
+  {/if}
 </main>
 
 <style>
@@ -153,6 +167,14 @@
   }
   .err {
     color: var(--bad);
+  }
+  .cmd {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    overflow-wrap: anywhere;
   }
   .big {
     min-height: 46px;

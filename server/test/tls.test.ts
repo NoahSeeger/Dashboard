@@ -30,7 +30,7 @@ test('connection test honours "TLS-Zertifikat nicht prüfen" (self-signed Proxmo
   const pve = await selfSignedServer();
   const dir = mkdtempSync(join(tmpdir(), 'kompass-api-'));
   writeFileSync(join(dir, 'kompass.yaml'), '');
-  const { app } = await buildApp({ configDir: dir, healthChecks: false });
+  const { app } = await buildApp({ configDir: dir, healthChecks: false, passwordLogin: true });
   try {
   const setup = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'admin', password: 'geheim123' } });
   const cookie = String(setup.headers['set-cookie']).split(';')[0];

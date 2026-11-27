@@ -46,7 +46,7 @@ test('Proxmox: missing token permissions are detected and explained', async () =
   - { id: full, type: proxmox, url: "http://127.0.0.1:${pve.port}", tokenId: "k@pve!full", tokenSecret: "secret" }
 `,
   );
-  const { app } = await buildApp({ configDir: dir, healthChecks: false });
+  const { app } = await buildApp({ configDir: dir, healthChecks: false, passwordLogin: true });
   try {
     const setup = await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'admin', password: 'geheim123' } });
     const cookie = String(setup.headers['set-cookie']).split(';')[0];

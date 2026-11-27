@@ -22,6 +22,7 @@ const host = process.env.HOST ?? '0.0.0.0';
 
 /** KOMPASS_TRUST_PROXY: unset = trust nobody, otherwise comma-separated IPs/CIDRs of the proxies. */
 const trustProxy = process.env.KOMPASS_TRUST_PROXY?.trim() || false;
+const passwordLogin = ['on', 'true', '1'].includes(process.env.KOMPASS_PASSWORD_LOGIN?.trim().toLowerCase() ?? '');
 
 let version = 'dev';
 try {
@@ -37,6 +38,7 @@ const { app, ctx } = await buildApp({
   logger: true,
   trustedHeader: process.env.KOMPASS_TRUSTED_HEADER || undefined,
   trustProxy,
+  passwordLogin,
 });
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
@@ -61,5 +63,6 @@ log.info(`Kompass läuft auf http://${host}:${port}`, {
   users,
   trustedHeader: process.env.KOMPASS_TRUSTED_HEADER || undefined,
   trustProxy: process.env.KOMPASS_TRUST_PROXY || undefined,
+  passwordLogin,
 });
-if (!users) log.info('Noch kein Benutzer – im Browser öffnen und den Administrator anlegen');
+if (!users) log.info(passwordLogin ? 'Noch kein Benutzer – im Browser öffnen und den Administrator anlegen' : 'Noch kein Benutzer – mit „docker exec kompass kompass pair <name>“ anlegen und das Gerät koppeln');
