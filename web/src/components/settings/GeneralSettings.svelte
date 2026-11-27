@@ -4,7 +4,6 @@
   import type { SearchEngine } from '../../lib/types.ts';
   import { warnOnUnload } from '../../lib/unsaved.ts';
   import Glyph from '../Glyph.svelte';
-  import PlaceSearch from '../PlaceSearch.svelte';
   import AiSettings from './AiSettings.svelte';
 
   const s = app.settings!;
@@ -12,11 +11,8 @@
   let defaultEngine = $state(s.search.defaultEngine);
   let suggestions = $state(s.search.suggestions);
   let engines: SearchEngine[] = $state(s.search.engines.map((e) => ({ ...e })));
-  let lat = $state(s.weather?.latitude?.toString() ?? '');
-  let lon = $state(s.weather?.longitude?.toString() ?? '');
-  let place = $state(s.weather?.name ?? '');
 
-  const snapshot = () => JSON.stringify([title, defaultEngine, suggestions, engines, lat, lon, place]);
+  const snapshot = () => JSON.stringify([title, defaultEngine, suggestions, engines]);
   let savedState = snapshot();
   $effect(() => warnOnUnload(() => snapshot() !== savedState));
 
@@ -27,7 +23,6 @@
         settings: {
           title,
           search: { defaultEngine, suggestions, engines: $state.snapshot(engines) },
-          weather: lat && lon ? { latitude: Number(lat), longitude: Number(lon), name: place } : null,
         },
       });
       app.settings = r.settings;
@@ -46,12 +41,6 @@
   <div class="card section">
     <h3>Dashboard</h3>
     <label class="field"><span>Titel</span><input class="input" name="title" autocomplete="off" placeholder="z. B. Kompass…" bind:value={title} /></label>
-    <PlaceSearch
-      current={lat && lon ? `${place || 'Gewählter Ort'} · ${Number(lat).toFixed(2)}, ${Number(lon).toFixed(2)}` : undefined}
-      onpick={(p) => ((place = p.name), (lat = String(p.latitude)), (lon = String(p.longitude)))}
-      onclear={() => (place = lat = lon = '')}
-    />
-    <small class="muted">Neue Benutzer bekommen damit automatisch ein Wetter-Widget.</small>
   </div>
 
   <div class="card section">

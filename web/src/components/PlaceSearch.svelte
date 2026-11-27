@@ -2,8 +2,10 @@
   import { get } from '../lib/api.ts';
 
   type Place = { name: string; region: string; latitude: number; longitude: number };
-  /** current: the chosen place as text ("Stuttgart · 48.78, 9.18"); onclear removes it. */
-  let { current, onpick, onclear }: { current?: string; onpick: (p: Place) => void; onclear?: () => void } = $props();
+  /** current: the chosen coordinates, shown with a map link so a wrong "Vaihingen" is easy to spot. */
+  let { current, onpick }: { current?: { latitude: number; longitude: number }; onpick: (p: Place) => void } = $props();
+  const coords = (lat: number, lon: number) => `${lat.toFixed(4)}°, ${lon.toFixed(4)}°`;
+  const mapUrl = (lat: number, lon: number) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=12/${lat}/${lon}`;
 
   let query = $state('');
   let places: Place[] = $state([]);
@@ -31,11 +33,11 @@
 </script>
 
 <div class="field">
-  <span>Wetter-Ort</span>
+  <span>Ort</span>
   {#if current}
-    <div class="current">
-      <span>{current}</span>
-      {#if onclear}<button class="btn small" type="button" onclick={onclear}>Entfernen</button>{/if}
+    <div class="current muted">
+      {coords(current.latitude, current.longitude)} ·
+      <a href={mapUrl(current.latitude, current.longitude)} target="_blank" rel="noopener noreferrer">Auf Karte prüfen ↗</a>
     </div>
   {/if}
   <div class="row">
@@ -53,7 +55,11 @@
   {#if places.length}
     <ul class="places card">
       {#each places as p (`${p.latitude},${p.longitude}`)}
-        <li><button type="button" onclick={() => pick(p)}><strong>{p.name}</strong> <span class="muted">{p.region}</span></button></li>
+        <li>
+          <button type="button" onclick={() => pick(p)}>
+            <strong>{p.name}</strong> <span class="muted">{p.region} · {coords(p.latitude, p.longitude)}</span>
+          </button>
+        </li>
       {/each}
     </ul>
   {/if}
@@ -61,11 +67,7 @@
 
 <style>
   .current {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 14px;
+    font-size: 13px;
   }
   .row {
     display: flex;

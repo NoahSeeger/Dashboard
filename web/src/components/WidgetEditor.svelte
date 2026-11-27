@@ -125,13 +125,13 @@
           </select>
         </label>
         {#if located}
-          <!-- coordinates are picked by place name; the raw fields stay out of sight -->
+          <!-- coordinates are picked by place name (and shown there); the display name stays editable -->
           <PlaceSearch
-            current={options.latitude != null && options.latitude !== '' ? `${options.name || 'Gewählter Ort'} · ${Number(options.latitude).toFixed(2)}, ${Number(options.longitude).toFixed(2)}` : undefined}
+            current={options.latitude != null && options.latitude !== '' ? { latitude: Number(options.latitude), longitude: Number(options.longitude) } : undefined}
             onpick={(p) => Object.assign(options, { name: p.name, latitude: p.latitude, longitude: p.longitude })}
           />
         {/if}
-        {#each winfo.options.filter((f) => !located || !['name', 'latitude', 'longitude'].includes(f.key)) as f (f.key)}
+        {#each winfo.options.filter((f) => !located || !['latitude', 'longitude'].includes(f.key)) as f (f.key)}
           <FieldInput field={f} bind:value={options[f.key]} serviceId={source.builtin ? undefined : source.service} />
         {/each}
       </div>
