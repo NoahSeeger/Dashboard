@@ -240,10 +240,26 @@ async function states(ctx: Context, fresh = false): Promise<any[]> {
   return ctx.cache.get(`${ctx.service.id}:states`, 3000, () => ctx.http.get<any[]>('/api/states'));
 }
 
-async function callService(ctx: Context, domain: string, service: string, data: Record<string, unknown>) {
+/**
+ * Calls a HA service. HA answers before the device has reported its new state (Wi-Fi bulbs
+ * take about a second more), so with `expect` we wait until HA shows it – at most 3 s –
+ * and everything read afterwards (widgets, search) is the real, new state.
+ */
+async function callService(ctx: Context, domain: string, service: string, data: Record<string, unknown>, expect?: (e: any) => boolean) {
   await ctx.http.post(`/api/services/${domain}/${service}`, data);
-  ctx.cache.delete(`${ctx.service.id}:states`);
+  if (expect && typeof data.entity_id === 'string') {
+    const until = Date.now() + 3000;
+    while (Date.now() < until) {
+      const e = await ctx.http.get<any>(`/api/states/${data.entity_id}`).catch(() => null);
+      if (e && expect(e)) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  ctx.cache.delete(`${ctx.service.id}:`);
 }
+
+const pct = (e: any) => (e.attributes?.brightness != null ? Math.round((e.attributes.brightness / 255) * 100) : 0);
+const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
 
 function parseEntityList(v: unknown): string[] {
   return String(v ?? '')
@@ -445,7 +461,7 @@ export default defineIntegration({
       }
       const service =
         d === 'cover' ? (on ? 'open_cover' : 'close_cover') : d === 'lock' ? (on ? 'lock' : 'unlock') : d === 'vacuum' ? (on ? 'start' : 'return_to_base') : on ? 'turn_on' : 'turn_off';
-      await callService(ctx, d, service, { entity_id: id });
+      await callService(ctx, d, service, { entity_id: id }, (e) => isOn(e) === on);
       return { ok: true };
     },
     async activate(ctx, p) {
@@ -456,7 +472,9 @@ export default defineIntegration({
     },
     async brightness(ctx, p) {
       const v = Number(p.value);
-      await callService(ctx, 'light', v > 0 ? 'turn_on' : 'turn_off', v > 0 ? { entity_id: p.entity_id, brightness_pct: v } : { entity_id: p.entity_id });
+      await callService(ctx, 'light', v > 0 ? 'turn_on' : 'turn_off', v > 0 ? { entity_id: p.entity_id, brightness_pct: v } : { entity_id: p.entity_id }, (e) =>
+        v > 0 ? e.state === 'on' && near(pct(e), v, 1) : e.state === 'off',
+      );
       return { ok: true };
     },
     async temperature(ctx, p) {
@@ -469,16 +487,19 @@ export default defineIntegration({
       const d = domainOf(id);
       const v = String(p.value ?? '');
       if (!v) throw new Error('Kein Wert');
-      if (p.attr === 'rgb' && d === 'light' && fromHex(v)) await callService(ctx, 'light', 'turn_on', { entity_id: id, rgb_color: fromHex(v) });
-      else if (p.attr === 'color_temp_kelvin' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, color_temp_kelvin: Number(v) });
-      else if (p.attr === 'effect' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, effect: v });
-      else if (p.attr === 'hvac_mode' && d === 'climate') await callService(ctx, 'climate', 'set_hvac_mode', { entity_id: id, hvac_mode: v });
-      else if (p.attr === 'option' && CHOOSABLE.has(d)) await callService(ctx, d, 'select_option', { entity_id: id, option: v });
+      const rgb = fromHex(v);
+      if (p.attr === 'rgb' && d === 'light' && rgb) {
+        await callService(ctx, 'light', 'turn_on', { entity_id: id, rgb_color: rgb }, (e) => (e.attributes?.rgb_color ?? []).every((c: number, i: number) => near(c, rgb[i], 16)));
+      } else if (p.attr === 'color_temp_kelvin' && d === 'light') {
+        await callService(ctx, 'light', 'turn_on', { entity_id: id, color_temp_kelvin: Number(v) }, (e) => near(e.attributes?.color_temp_kelvin ?? 0, Number(v), 60));
+      } else if (p.attr === 'effect' && d === 'light') await callService(ctx, 'light', 'turn_on', { entity_id: id, effect: v }, (e) => e.attributes?.effect === v);
+      else if (p.attr === 'hvac_mode' && d === 'climate') await callService(ctx, 'climate', 'set_hvac_mode', { entity_id: id, hvac_mode: v }, (e) => e.state === v);
+      else if (p.attr === 'option' && CHOOSABLE.has(d)) await callService(ctx, d, 'select_option', { entity_id: id, option: v }, (e) => e.state === v);
       else throw new Error('Diese Einstellung gibt es hier nicht');
       return { ok: true };
     },
     async position(ctx, p) {
-      await callService(ctx, 'cover', 'set_cover_position', { entity_id: p.entity_id, position: Number(p.value) });
+      await callService(ctx, 'cover', 'set_cover_position', { entity_id: p.entity_id, position: Number(p.value) }, (e) => e.attributes?.current_position === Number(p.value));
       return { ok: true };
     },
   },

@@ -24,16 +24,39 @@ const STATES = [
   { entity_id: 'select.hauptlampe_voreinstellung', state: 'Lesen', attributes: { friendly_name: 'Hauptlampe Voreinstellung', options: ['Lesen', 'Entspannen'] } },
 ];
 
-/** Answers /api/states and records every service call. */
+/**
+ * Answers /api/states and records every service call. Like a real Wi-Fi bulb, a call is
+ * acknowledged at once but the new state only shows up a moment later (REPORT_MS).
+ */
+const REPORT_MS = 300;
 function fakeHomeAssistant(): Promise<{ port: number; calls: { path: string; body: any }[]; close: () => void }> {
   const calls: { path: string; body: any }[] = [];
+  const states = structuredClone(STATES);
+  const report = (id: string, change: (e: any) => void) =>
+    setTimeout(() => {
+      const e = states.find((x) => x.entity_id === id);
+      if (e) change(e);
+    }, REPORT_MS);
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => (raw += c));
     req.on('end', () => {
       res.writeHead(200, { 'content-type': 'application/json' });
-      if (req.url === '/api/states') return res.end(JSON.stringify(STATES));
-      if (req.url?.startsWith('/api/services/')) calls.push({ path: req.url, body: JSON.parse(raw || '{}') });
+      if (req.url === '/api/states') return res.end(JSON.stringify(states));
+      if (req.url?.startsWith('/api/states/')) return res.end(JSON.stringify(states.find((e) => e.entity_id === req.url!.slice(12)) ?? {}));
+      if (req.url?.startsWith('/api/services/')) {
+        const body = JSON.parse(raw || '{}');
+        calls.push({ path: req.url, body });
+        const a: any = (e: any) => e.attributes;
+        if (req.url === '/api/services/light/turn_off') report(body.entity_id, (e) => ((e.state = 'off'), (a(e).brightness = null)));
+        if (req.url === '/api/services/light/turn_on')
+          report(body.entity_id, (e) => {
+            e.state = 'on';
+            if (body.brightness_pct) a(e).brightness = Math.round((body.brightness_pct / 100) * 255);
+            if (body.rgb_color) a(e).rgb_color = body.rgb_color;
+          });
+        if (req.url === '/api/services/select/select_option') report(body.entity_id, (e) => (e.state = body.option));
+      }
       res.end('[]');
     });
   });
@@ -86,6 +109,33 @@ test('Home Assistant: controls come from what each entity supports', async () =>
       { path: '/api/services/light/turn_on', body: { entity_id: 'light.schlafzimmer_hauptlampe' } },
       { path: '/api/services/light/turn_off', body: { entity_id: 'light.schlafzimmer_hauptlampe' } },
     ]);
+  } finally {
+    await app.close();
+    ha.close();
+  }
+});
+
+test('after switching, everything read next shows the new state, even from a slow bulb', async () => {
+  const ha = await fakeHomeAssistant();
+  const dir = mkdtempSync(join(tmpdir(), 'kompass-hasettle-'));
+  writeFileSync(join(dir, 'kompass.yaml'), `services:\n  - { id: ha, type: homeassistant, url: "http://127.0.0.1:${ha.port}", token: "t" }\n`);
+  const { app, ctx } = await buildApp({ configDir: dir, healthChecks: false });
+  try {
+    const u = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+    const cookie = String((await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(u.id) } })).headers['set-cookie']).split(';')[0];
+    const widget = async () =>
+      JSON.stringify((await app.inject({ method: 'POST', url: '/api/widget', headers: { cookie }, payload: { service: 'ha', widget: 'entities', options: { entities: ['light.schlafzimmer_hauptlampe'] } } })).json());
+    assert.match(await widget(), /"on":true/);
+
+    const power = (on: boolean) => app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'ha', action: 'power', params: { entity_id: 'light.schlafzimmer_hauptlampe', on } } });
+    const t0 = Date.now();
+    assert.equal((await power(false)).json().ok, true);
+    assert.ok(Date.now() - t0 >= REPORT_MS, 'the action waits for the bulb to report');
+    assert.match(await widget(), /"on":false/, 'no stale "an · 100 %" from a cache');
+
+    const bright = await app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'ha', action: 'brightness', params: { entity_id: 'light.schlafzimmer_hauptlampe', value: 30 } } });
+    assert.equal(bright.json().ok, true);
+    assert.match(await widget(), /"value":30/);
   } finally {
     await app.close();
     ha.close();
