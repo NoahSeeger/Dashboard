@@ -20,6 +20,9 @@ const webDir = resolve(process.env.KOMPASS_WEB_DIR ?? `${here}/../../web/dist`);
 const port = Number(process.env.PORT ?? 8080);
 const host = process.env.HOST ?? '0.0.0.0';
 
+/** KOMPASS_TRUST_PROXY: unset = trust nobody, otherwise comma-separated IPs/CIDRs of the proxies. */
+const trustProxy = process.env.KOMPASS_TRUST_PROXY?.trim() || false;
+
 let version = 'dev';
 try {
   version = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
@@ -33,6 +36,7 @@ const { app, ctx } = await buildApp({
   webDir,
   logger: true,
   trustedHeader: process.env.KOMPASS_TRUSTED_HEADER || undefined,
+  trustProxy,
 });
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
@@ -56,5 +60,6 @@ log.info(`Kompass läuft auf http://${host}:${port}`, {
   integrations: allIntegrations().length,
   users,
   trustedHeader: process.env.KOMPASS_TRUSTED_HEADER || undefined,
+  trustProxy: process.env.KOMPASS_TRUST_PROXY || undefined,
 });
 if (!users) log.info('Noch kein Benutzer – im Browser öffnen und den Administrator anlegen');

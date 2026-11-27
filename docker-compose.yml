@@ -16,6 +16,8 @@ services:
       - LOG_LEVEL=info   # debug | info | warn | error
       # Geheimnisse für kompass.yaml, z. B.:
       # - SONARR_API_KEY=...
+      # Hinter einem Reverse Proxy (Caddy, cloudflared …): dessen IP/Subnetz
+      # - KOMPASS_TRUST_PROXY=172.30.0.0/24
       # Optional: SSO über Reverse Proxy (Authelia/Authentik) – Header mit Benutzername
       # - KOMPASS_TRUSTED_HEADER=Remote-User
     # Im selben Netzwerk wie deine Dienste, damit http://sonarr:8989 usw. funktioniert:

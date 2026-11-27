@@ -73,6 +73,7 @@ optional `kompass.yaml`, Plugins (`plugins/`) und der Icon-Cache.
 | `ANTHROPIC_API_KEY`      | –        | Alternative zum API-Key in den Einstellungen (KI-Suche)                       |
 | `LOG_LEVEL`              | `info`   | `debug` (jede Anfrage, jedes Widget-Update) · `info` · `warn` · `error`        |
 | `LOG_FORMAT`             | `text`   | `json` für Log-Sammler wie Loki/Graylog                                       |
+| `KOMPASS_TRUST_PROXY`    | –        | Hinter einem Reverse Proxy (Caddy, cloudflared …): IPs/CIDRs der Proxys, z. B. das Subnetz ihres Docker-Netzwerks. Ohne den Wert ignoriert Kompass `X-Forwarded-*`, sonst könnte jeder seine IP fälschen und die Login-Bremse umgehen |
 | `KOMPASS_TRUSTED_HEADER` | –        | SSO über Reverse Proxy, z. B. `Remote-User` (Authelia/Authentik). Nur setzen, wenn Kompass ausschließlich über diesen Proxy erreichbar ist! |
 
 ### Logs & Fehlersuche

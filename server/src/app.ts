@@ -40,6 +40,8 @@ export interface AppOptions {
   logger?: boolean;
   healthChecks?: boolean;
   trustedHeader?: string;
+  /** IPs/CIDRs of proxies that may set X-Forwarded-For/-Proto. Default: none. */
+  trustProxy?: string | false;
 }
 
 export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance; ctx: AppContext }> {
@@ -51,7 +53,7 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   configureLogger({ silent: !opts.logger });
   const httpLog = logger('http');
   const appLog = logger('app');
-  const app = Fastify({ logger: false, trustProxy: true, bodyLimit: 1024 * 1024 });
+  const app = Fastify({ logger: false, trustProxy: opts.trustProxy ?? false, bodyLimit: 1024 * 1024 });
   const log = (msg: string) => appLog.info(msg);
 
   const db = openDb(join(configDir, 'kompass.db'));

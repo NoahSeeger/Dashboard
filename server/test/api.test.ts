@@ -123,3 +123,13 @@ test('AI search: claude.ai mode by default, API key is stored but never returned
   assert.equal(r.json().ai.model, 'claude-opus-5-5');
   await app.close();
 });
+
+test('X-Forwarded-For is ignored unless a proxy is trusted (login throttle cannot be dodged)', async () => {
+  const app = await setup();
+  await app.inject({ method: 'POST', url: '/api/auth/setup', payload: { username: 'admin', password: 'geheim123' } });
+  const attempt = (ip: string) =>
+    app.inject({ method: 'POST', url: '/api/auth/login', headers: { 'x-forwarded-for': ip }, payload: { username: 'admin', password: 'falsch' } });
+  for (let i = 1; i <= 5; i++) await attempt(`203.0.113.${i}`);
+  assert.match((await attempt('203.0.113.99')).json().error, /Zu viele Versuche/);
+  await app.close();
+});
