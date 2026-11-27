@@ -448,6 +448,23 @@ export default defineIntegration({
         break;
       }
     }
+    // Whole sentences go to Home Assistant's own Assist – when they are about the home
+    // (a device matched, or "!ha …"), not for every web search with two words.
+    const words = normalize(q.text).split(' ').filter((w) => w.length >= 4);
+    const aboutHome = words.some((w) => all.some((e) => normalize(e.attributes?.friendly_name ?? '').split(' ').some((n) => n.startsWith(w))));
+    const sentence = q.text.trim().split(/\s+/).length >= 2;
+    if (sentence && !results.some((r) => r.enter) && (aboutHome || q.explicit)) {
+      results.push({
+        id: 'ha-assist',
+        title: `„${q.text.trim()}“`,
+        subtitle: 'An Home Assistant Assist senden',
+        group: `${ctx.service.name} · Assist`,
+        kind: 'command',
+        icon: 'home-assistant',
+        score: 0.5,
+        enter: { label: 'senden', action: { service: ctx.service.id, action: 'assist', params: { text: q.text.trim() }, label: 'Senden' } },
+      });
+    }
     return results.slice(0, q.explicit ? 30 : 10);
   },
 
@@ -462,6 +479,13 @@ export default defineIntegration({
       else if (d === 'climate' || d === 'media_player') await callService(ctx, d, e && isOn(e) ? 'turn_off' : 'turn_on', { entity_id: id });
       else await callService(ctx, d === 'automation' ? 'automation' : 'homeassistant', 'toggle', { entity_id: id });
       return { ok: true };
+    },
+    /** Hands a sentence to HA's conversation agent (text only, no speech add-ons needed) and returns its reply. */
+    async assist(ctx, p) {
+      const r = await ctx.http.post<any>('/api/conversation/process', { text: String(p.text ?? '').slice(0, 300), language: 'de' });
+      ctx.cache.delete(`${ctx.service.id}:states`);
+      const reply = r?.response?.speech?.plain?.speech || 'Erledigt';
+      return { ok: r?.response?.response_type !== 'error', message: reply };
     },
     /** Explicit on/off (toggle would flip a lamp that is already on). */
     async power(ctx, p) {

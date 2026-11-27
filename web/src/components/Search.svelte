@@ -349,7 +349,7 @@
     }
     if (it.enter) {
       runAction(it.enter.action)
-        .then((r) => toast(r.ok ? `${it.title}: ${it.enter!.label}` : (r.message ?? 'Fehlgeschlagen'), r.ok ? 'ok' : 'bad'))
+        .then((r) => toast(r.message ?? (r.ok ? `${it.title}: ${it.enter!.label}` : 'Fehlgeschlagen'), r.ok ? 'ok' : 'bad'))
         .catch((e) => toast(e.message, 'bad'));
       onclose();
       return;
@@ -528,7 +528,7 @@
                       {#each it.actions.slice(0, 2) as a}<ActionButton action={a} />{/each}
                     </div>
                   {/if}
-                  {#if it.hint && selected?.id === it.id}<span class="kbd">{it.hint}</span>{:else if selected?.id === it.id && (it.url || it.exec)}<span class="kbd">↵&nbsp;{it.kind === 'web' ? 'suchen' : it.url && !it.exec ? 'öffnen' : 'ausführen'}</span>{/if}
+                  {#if it.hint && selected?.id === it.id}<span class="kbd">{it.hint}</span>{:else if selected?.id === it.id && it.enter}<span class="kbd">↵&nbsp;{it.enter.label}</span>{:else if selected?.id === it.id && (it.url || it.exec)}<span class="kbd">↵&nbsp;{it.kind === 'web' ? 'suchen' : it.url && !it.exec ? 'öffnen' : 'ausführen'}</span>{/if}
                 {/if}
               </div>
             {/each}
