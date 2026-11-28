@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { get, post, put } from '../../lib/api.ts';
+  import { post, put } from '../../lib/api.ts';
   import { uid } from '../../lib/id.ts';
   import { app, integration, refreshServices, toast } from '../../lib/store.svelte.ts';
-  import type { Dashboard, IntegrationInfo, ServicePublic, ServiceStatus } from '../../lib/types.ts';
+  import type { IntegrationInfo, ServicePublic, ServiceStatus } from '../../lib/types.ts';
   import { warnOnUnload } from '../../lib/unsaved.ts';
   import FieldInput from '../FieldInput.svelte';
   import Icon from '../Icon.svelte';
@@ -59,14 +59,6 @@
       .filter((g) => g.items.length),
   );
 
-  // A "Website" service whose name or icon matches a real integration (e.g. "qBittorrent") gets a hint.
-  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const better = $derived(
-    initial && type === 'website'
-      ? app.integrations.find((i) => !i.builtin && i.id !== 'website' && (norm(name).includes(norm(i.name)) || (icon || initial.icon) === i.icon))
-      : undefined,
-  );
-
   function choose(i: IntegrationInfo) {
     type = i.id;
     if (!name) name = i.name;
@@ -95,11 +87,7 @@
     e.preventDefault();
     busy = true;
     try {
-      if (initial) {
-        await put(`/services/${initial.id}`, payload());
-        // the server moved this service's widgets to the new type – load them instead of saving the old ones back
-        if (type !== initial.type) app.dashboard = (await get<{ dashboard: Dashboard }>('/dashboard')).dashboard;
-      }
+      if (initial) await put(`/services/${initial.id}`, payload());
       else {
         const { service } = await post<{ service: ServicePublic }>('/services', payload());
         // Put its default widget on the dashboard right away (Dashboard places it, with undo).
@@ -146,17 +134,8 @@
     <form id="svc-form" class="form" onsubmit={save}>
       <div class="intro">
         <Icon name={icon || def.icon} label={name} size={44} />
-        <p class="muted">
-          {#if initial}<strong>{def.name}</strong> · <button type="button" class="btn ghost small" onclick={() => (type = '')}>Typ ändern</button><br />{/if}
-          {def.description}{#if def.website} · <a href={def.website} target="_blank" rel="noopener">Website</a>{/if}
-        </p>
+        <p class="muted">{def.description}{#if def.website} · <a href={def.website} target="_blank" rel="noopener">Website</a>{/if}</p>
       </div>
-      {#if better}
-        <div class="banner">
-          Für {better.name} gibt es eine eigene Anbindung: {better.description}.
-          <button type="button" class="btn small primary" onclick={() => choose(better!)}>Als {better.name} verbinden</button>
-        </div>
-      {/if}
       <div class="form-grid">
         <label class="field">
           <span>Name *</span>
@@ -184,7 +163,7 @@
         </label>
       {/if}
       {#each def.fields as f (f.key)}
-        <FieldInput field={f} bind:value={config[f.key]} secretSet={f.type === 'secret' && type === initial?.type && initial?.config[f.key] === true} />
+        <FieldInput field={f} bind:value={config[f.key]} secretSet={f.type === 'secret' && initial?.config[f.key] === true} />
       {/each}
       <div class="form-grid">
         <label class="field">
@@ -210,8 +189,6 @@
   {#snippet footer()}
     {#if def && !initial}
       <button class="btn ghost" onclick={() => (type = '')}>Zurück</button>
-    {:else if !def && initial}
-      <button class="btn ghost" onclick={() => (type = initial.type)}>Zurück</button>
     {/if}
     <span class="spacer"></span>
     <button class="btn" onclick={() => confirmClose() && onclose()}>Abbrechen</button>

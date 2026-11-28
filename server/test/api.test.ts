@@ -366,25 +366,6 @@ test('admin-only actions: others neither see the buttons nor can run them', asyn
   docker.close();
 });
 
-test('changing a service type keeps name and address and moves its widgets to the new type', async () => {
-  const { app, ctx } = await buildApp({ configDir: mkdtempSync(join(tmpdir(), 'kompass-retype-')), healthChecks: false });
-  const admin = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
-  const cookie = cookieOf(await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(admin.id) } }));
-  const { service } = (await app.inject({ method: 'POST', url: '/api/services', headers: { cookie }, payload: { type: 'website', name: 'qBittorrent', url: 'http://127.0.0.1:1', config: {} } })).json();
-  const dash = (await app.inject({ url: '/api/dashboard', headers: { cookie } })).json().dashboard;
-  dash.pages[0].widgets = [
-    { id: 'a', service: service.id, widget: 'status', w: 3 },
-    { id: 'b', service: 'clock', builtin: true, widget: 'clock', w: 3 },
-  ];
-  await app.inject({ method: 'PUT', url: '/api/dashboard', headers: { cookie }, payload: dash });
-
-  const r = await app.inject({ method: 'PUT', url: `/api/services/${service.id}`, headers: { cookie }, payload: { type: 'qbittorrent', name: 'qBittorrent', url: 'http://127.0.0.1:1', config: { apiKey: 'k' } } });
-  assert.equal(r.json().service.type, 'qbittorrent');
-  const after = (await app.inject({ url: '/api/dashboard', headers: { cookie } })).json().dashboard.pages[0].widgets;
-  assert.deepEqual(Object.fromEntries(after.map((w: any) => [w.service, w.widget])), { [service.id]: 'transfer', clock: 'clock' });
-  await app.close();
-});
-
 test('bookmarks only link to web addresses', async () => {
   const { bookmarks } = await import('../src/integrations/builtin.ts');
   const d = await bookmarks.widgets!.links.fetch({} as any, { links: 'A = javascript://%0aalert(1)\nB = example.org\nC = http://192.168.178.1' });

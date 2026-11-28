@@ -158,34 +158,15 @@ export class ServiceManager {
   update(id: string, input: ServiceInput): ServicePublic {
     const row = this.db.prepare('SELECT * FROM services WHERE id = ?').get(id) as any;
     if (!row) throw new Error(this.isFileService(id) ? 'Dieser Dienst wird über kompass.yaml verwaltet' : 'Dienst nicht gefunden');
-    // A new type (e.g. "Website" → qBittorrent) starts with fresh settings; name, address and icon stay.
-    const type = input.type || row.type;
-    const def = this.validate({ ...input, type });
-    const config = this.encryptConfig(def, input.config ?? {}, type === row.type ? JSON.parse(row.config) : {});
+    const def = this.validate({ ...input, type: row.type });
+    const config = this.encryptConfig(def, input.config ?? {}, JSON.parse(row.config));
     this.db
-      .prepare('UPDATE services SET type = ?, name = ?, url = ?, public_url = ?, icon = ?, config = ? WHERE id = ?')
-      .run(type, input.name.trim(), input.url?.trim() ?? '', input.publicUrl?.trim() ?? '', input.icon?.trim() ?? '', JSON.stringify(config), id);
-    if (type !== row.type) this.retargetWidgets(id, def);
+      .prepare('UPDATE services SET name = ?, url = ?, public_url = ?, icon = ?, config = ? WHERE id = ?')
+      .run(input.name.trim(), input.url?.trim() ?? '', input.publicUrl?.trim() ?? '', input.icon?.trim() ?? '', JSON.stringify(config), id);
     this.invalidate(id);
     this.health.forget(id);
     logger('services').info(`Dienst geändert: ${input.name.trim()} (${id})`, { url: input.url });
     return this.toPublic(this.list().find((s) => s.id === id)!);
-  }
-
-  /** After a type change, widgets the new type does not have become its default widget – on every user's dashboard. */
-  private retargetWidgets(id: string, def: IntegrationDef) {
-    const fallback = def.defaultWidget ?? Object.keys(def.widgets ?? {})[0];
-    const rows = this.db.prepare('SELECT user_id, data FROM dashboards').all() as { user_id: number; data: string }[];
-    for (const row of rows) {
-      const d = JSON.parse(row.data);
-      let changed = false;
-      for (const w of (d.pages ?? []).flatMap((p: any) => p.widgets ?? [])) {
-        if (w.service !== id || w.builtin || def.widgets?.[w.widget]) continue;
-        Object.assign(w, { widget: fallback, options: {} });
-        changed = true;
-      }
-      if (changed) this.db.prepare('UPDATE dashboards SET data = ? WHERE user_id = ?').run(JSON.stringify(d), row.user_id);
-    }
   }
 
   remove(id: string) {
