@@ -1,28 +1,79 @@
+# Kompass – sicherer Standard. Start:  mkdir -p config && docker compose up -d
+# Updates:  docker compose pull && docker compose up -d --build
 services:
   kompass:
     build: .
-    # image: ghcr.io/<dein-name>/kompass:latest
     container_name: kompass
     restart: unless-stopped
+    # Abgeschottet: kein Root, keine Sonderrechte, nur /config ist beschreibbar.
+    # 1000 = dein Benutzer (prüfen mit: id -u) – ihm muss ./config gehören
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    mem_limit: 768m
     ports:
-      - "8080:8080"
+      - "8080:8080" # Heimnetz: http://<server-ip>:8080
     volumes:
       - ./config:/config
-      # Optional: Docker-Widget (Container-Status, Start/Stopp). Lesend reicht für die Anzeige.
-      - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      - TZ=Europe/Berlin
-      # Logs: docker logs -f kompass   (debug zeigt jede Anfrage und jedes Widget-Update)
-      - LOG_LEVEL=info   # debug | info | warn | error
-      # Geheimnisse für kompass.yaml, z. B.:
-      # - SONARR_API_KEY=...
-      # Hinter einem Reverse Proxy (Caddy, cloudflared …): dessen IP/Subnetz
-      # - KOMPASS_TRUST_PROXY=172.30.0.0/24
-      # Optional: SSO über Reverse Proxy (Authelia/Authentik) – Header mit Benutzername
-      # - KOMPASS_TRUSTED_HEADER=Remote-User
-    # Im selben Netzwerk wie deine Dienste, damit http://sonarr:8989 usw. funktioniert:
-    # networks: [media]
+      TZ: Europe/Berlin
+      LOG_LEVEL: info
+      # Mit Cloudflare Tunnel (siehe unten): Adresse für Kopplungslinks …
+      # KOMPASS_PUBLIC_URL: https://home.example.com
+      # … und nur dem Tunnel-Container die echte Besucher-IP glauben
+      # KOMPASS_TRUST_PROXY: 172.30.0.10
+    networks: [kompass, docker]
 
-# networks:
-#   media:
-#     external: true
+  # Docker-Widget (Container, Logs, Start/Stopp) ohne Kompass den Docker-Socket zu geben –
+  # der wäre Root auf dem ganzen Rechner. Der Proxy lässt nur durch, was Kompass braucht.
+  # Beim Docker-Dienst in Kompass als Endpunkt eintragen: http://kompass-docker-proxy:2375
+  docker-proxy:
+    image: lscr.io/linuxserver/socket-proxy:latest
+    container_name: kompass-docker-proxy
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/run]
+    mem_limit: 64m
+    environment:
+      CONTAINERS: 1
+      ALLOW_LOGS: 1
+      ALLOW_START: 1
+      ALLOW_STOP: 1
+      ALLOW_RESTARTS: 1
+      POST: 0 # keine Container anlegen, keine Images, kein exec
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker] # nur Kompass erreicht ihn
+
+  # Von unterwegs: Cloudflare Tunnel (HTTPS, kein offener Port am Router).
+  # Token in .env: TUNNEL_TOKEN=…   Start:  docker compose --profile tunnel up -d
+  # Im Cloudflare-Dashboard als Ziel eintragen: http://kompass:8080
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: kompass-tunnel
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks:
+      kompass:
+        ipv4_address: 172.30.0.10
+    depends_on:
+      kompass:
+        condition: service_healthy
+
+networks:
+  kompass:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  # intern: kein Internet, kein Heimnetz – nur Kompass ↔ Docker-Proxy
+  docker:
+    internal: true

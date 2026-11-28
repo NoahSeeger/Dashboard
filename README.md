@@ -26,7 +26,7 @@ git clone https://github.com/NoahSeeger/Dashboard.git kompass
 ```
 
 ```bash
-cd kompass && docker compose up -d --build
+cd kompass && mkdir -p config && docker compose up -d --build
 ```
 
 Dann den Administrator anlegen und dein Gerät koppeln:
@@ -47,20 +47,42 @@ Dienste fügst du unter **Menü → Dienste** hinzu
 **Tipp:** Hänge Kompass in dasselbe Docker-Netzwerk wie deine Dienste. Dann reichen URLs wie `http://sonarr:8989`.
 Als „Öffentliche URL“ trägst du ein, wie du den Dienst im Browser erreichst – die wird für Links verwendet.
 
-### docker-compose
+### Sicher betreiben
 
-```yaml
-services:
-  kompass:
-    build: https://github.com/NoahSeeger/Dashboard.git
-    restart: unless-stopped
-    ports: ["8080:8080"]
-    volumes:
-      - ./config:/config
-      - /var/run/docker.sock:/var/run/docker.sock   # optional, für das Docker-Widget
-    environment:
-      - TZ=Europe/Berlin
+Die mitgelieferte [`docker-compose.yml`](docker-compose.yml) ist schon so eingerichtet, wie man es betreiben sollte:
+
+| Schicht | Was sie bringt |
+| --- | --- |
+| **Kompass abgeschottet** (kein Root, schreibgeschützt, keine Sonderrechte) | Eine Lücke in Kompass bleibt im Container – nur `/config` ist beschreibbar |
+| **Docker-Proxy** ([linuxserver/socket-proxy](https://docs.linuxserver.io/images/docker-socket-proxy/)) in eigenem internem Netz | Docker-Widget mit Logs und Start/Stopp, aber Kompass kann keine Container anlegen, Ordner einhängen oder Befehle ausführen. Den Docker-Socket direkt einzuhängen wäre Root auf dem ganzen Rechner |
+| **Cloudflare Tunnel** (optional) | Von unterwegs per HTTPS, ohne Port am Router, die Heim-IP bleibt verborgen |
+
+Den Docker-Dienst in Kompass legst du mit dem Endpunkt `http://kompass-docker-proxy:2375` an.
+Nutzt du Portainer: Das ist nur eine Oberfläche für Docker – in Kompass trotzdem „Docker“ wählen.
+
+**Updates:** Die Images folgen ihrem `latest`-Stand und werden nur aktualisiert, wenn du es sagst –
+nicht heimlich im Hintergrund:
+
+```bash
+git pull && docker compose pull && docker compose up -d --build
 ```
+
+**Von unterwegs (Cloudflare Tunnel)** – braucht ein kostenloses Cloudflare-Konto und eine eigene Domain:
+
+1. Im Cloudflare-Konto die Zwei-Faktor-Anmeldung einschalten (wer das Konto hat, kann den Tunnel umleiten).
+2. Zero Trust → Networks → Tunnels → *Create tunnel* (Cloudflared). Den Token in eine Datei `.env` neben der
+   `docker-compose.yml` schreiben: `TUNNEL_TOKEN=…`
+3. Als *Public Hostname* z. B. `home.example.com` → `http://kompass:8080`. Nur diesen einen – andere Dienste
+   (Home Assistant, Portainer …) nicht über den Tunnel veröffentlichen.
+4. In der `docker-compose.yml` `KOMPASS_PUBLIC_URL` und `KOMPASS_TRUST_PROXY` einkommentieren, dann
+   `docker compose --profile tunnel up -d`.
+5. Optional: unter Security → WAF eine Regel, die alles außerhalb deines Landes blockiert.
+
+HTTPS liefert dann Cloudflare. Mit der Domain funktioniert Kompass auch zu Hause; ohne Internet bleibt
+`http://<server-ip>:8080` im Heimnetz.
+
+**Nicht tun:** Kompass per Portfreigabe am Router ins Internet stellen, den Docker-Socket direkt einhängen,
+`KOMPASS_TRUSTED_HEADER` setzen, wenn Kompass nicht ausschließlich hinter dem Proxy erreichbar ist.
 
 ### KI-Suche (Claude)
 
@@ -101,10 +123,6 @@ fehlgeschlagene Widgets, Suchanfragen und Aktionen, Anmeldungen und Fehlversuche
 und **Fehler aus dem Browser** (`[browser]`), die sonst nur in der Entwicklerkonsole auftauchen würden.
 Wiederholte Fehler (ein Widget fragt alle paar Sekunden ab) werden nur beim ersten Auftreten und bei der Erholung geloggt.
 API-Keys erscheinen nie im Log. Für mehr Details `LOG_LEVEL=debug` setzen und den Container neu starten.
-
-> **Docker-Socket:** Wer dem Container nicht den kompletten Socket geben will, nutzt
-> [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) und trägt beim Docker-Dienst `http://docker-socket-proxy:2375` als Endpunkt ein
-> (für Start/Stopp braucht der Proxy `POST=1`, `CONTAINERS=1`).
 
 ## Die Suche
 
