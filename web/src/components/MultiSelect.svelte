@@ -4,8 +4,8 @@
   import Glyph from './Glyph.svelte';
 
   /**
-   * Picker for `multiselect` fields whose options come from the service
-   * (e.g. Home Assistant entities). The value stays a comma-separated string,
+   * Picker for `multiselect` fields: options come from the service (e.g. Home Assistant
+   * entities) or are fixed by the field. The value stays a comma-separated string,
    * so widgets configured by hand keep working.
    */
   let { field, value = $bindable(), serviceId }: { field: FieldDef; value: any; serviceId?: string } = $props();
@@ -25,6 +25,12 @@
   const byValue = $derived(new Map(options.map((o) => [o.value, o])));
 
   $effect(() => {
+    // fixed choices declared by the widget itself (e.g. which values the System widget shows)
+    if (!field.source && field.options) {
+      options = field.options;
+      loading = false;
+      return;
+    }
     if (!serviceId || !field.source) {
       loading = false;
       error = 'Erst einen Dienst wählen.';
