@@ -17,6 +17,18 @@ import { dashboardRoutes } from './routes/dashboard.ts';
 import { iconRoutes } from './routes/icons.ts';
 import { aiRoutes } from './routes/ai.ts';
 
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  'img-src * data: blob:',
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 export interface AppContext {
   db: DB;
   auth: Auth;
@@ -97,6 +109,10 @@ export async function buildApp(opts: AppOptions): Promise<{ app: FastifyInstance
   // Basic hardening for direct access and tunnels without a proxy that sets these.
   app.addHook('onSend', async (_req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff').header('X-Frame-Options', 'DENY').header('Referrer-Policy', 'same-origin');
+    // Only our own scripts run, and they only talk to us – so text injected via a service's data
+    // (a torrent name, a log line …) could not load or send anything even if it slipped through.
+    // Images may come from anywhere (custom icons, posters); styles need inline for Svelte.
+    reply.header('Content-Security-Policy', CSP);
   });
 
   // Every request at debug level; slow ones (> 3 s, except streams) as warning.
