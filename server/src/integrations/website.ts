@@ -26,7 +26,21 @@ export default defineIntegration({
     status: {
       name: 'Status',
       interval: 60,
-      async fetch(ctx) {
+      options: [
+        {
+          key: 'show',
+          label: 'Anzeigen',
+          type: 'multiselect',
+          default: 'status,time,chart',
+          options: [
+            { value: 'status', label: 'Statuscode' },
+            { value: 'time', label: 'Antwortzeit' },
+            { value: 'chart', label: 'Verlauf der Antwortzeit' },
+          ],
+        },
+      ],
+      async fetch(ctx, o) {
+        const show = String(o.show || 'status,time,chart').split(',').map((s) => s.trim());
         const t0 = Date.now();
         const res = await ctx.http.request<Response>(ctx.service.config.healthPath || '/', { raw: true, headers: { Accept: '*/*' } });
         await res.body?.cancel();
@@ -40,12 +54,16 @@ export default defineIntegration({
           times.shift();
         }
         const ok = res.status < 400;
+        const stats = [
+          ...(show.includes('status') ? [{ label: 'Status', value: res.status, tone: ok ? ('ok' as const) : ('bad' as const) }] : []),
+          ...(show.includes('time') ? [{ label: 'Antwortzeit', value: ms, unit: 'ms' }] : []),
+        ];
         return {
           summary: ok ? 'Online' : `HTTP ${res.status}`,
           status: ok ? 'ok' : 'bad',
           blocks: [
-            { type: 'stats', items: [{ label: 'Status', value: res.status, tone: ok ? 'ok' : 'bad' }, { label: 'Antwortzeit', value: ms, unit: 'ms' }] },
-            ...(history.length > 2 ? [{ type: 'chart' as const, unit: 'ms', times: [...times], series: [{ label: 'Antwortzeit', points: [...history] }] }] : []),
+            ...(stats.length ? [{ type: 'stats' as const, items: stats }] : []),
+            ...(show.includes('chart') && history.length > 2 ? [{ type: 'chart' as const, unit: 'ms', times: [...times], series: [{ label: 'Antwortzeit', points: [...history] }] }] : []),
           ],
         };
       },
