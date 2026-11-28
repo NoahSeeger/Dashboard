@@ -113,7 +113,7 @@
           <input type="checkbox" bind:checked={link.watch} />
           <span>Erreichbarkeit überwachen</span>
         </label>
-        <small class="muted">{link.watch ? 'Wird als Dienst angelegt: ständig geprüft, mit Antwortzeit und Meldung bei Ausfall.' : 'Wird nur als Lesezeichen gespeichert.'}</small>
+        <small class="muted">{link.watch ? 'Wird als Dienst angelegt: ständig geprüft, mit Antwortzeit und Hinweis auf dem Dashboard, wenn sie ausfällt.' : 'Wird nur als Lesezeichen gespeichert.'}</small>
       {:else}
         <small class="muted">Wird als Lesezeichen gespeichert.</small>
       {/if}
