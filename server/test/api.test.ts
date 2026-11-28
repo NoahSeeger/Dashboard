@@ -157,6 +157,7 @@ test('without a session only the bare minimum answers; security headers are set'
   assert.equal(r.statusCode, 200);
   assert.equal(r.headers['x-frame-options'], 'DENY');
   assert.equal(r.headers['x-content-type-options'], 'nosniff');
+  assert.match(String(r.headers['content-security-policy']), /script-src 'self'/);
   await app.close();
 });
 
@@ -382,4 +383,10 @@ test('changing a service type keeps name and address and moves its widgets to th
   const after = (await app.inject({ url: '/api/dashboard', headers: { cookie } })).json().dashboard.pages[0].widgets;
   assert.deepEqual(Object.fromEntries(after.map((w: any) => [w.service, w.widget])), { [service.id]: 'transfer', clock: 'clock' });
   await app.close();
+});
+
+test('bookmarks only link to web addresses', async () => {
+  const { bookmarks } = await import('../src/integrations/builtin.ts');
+  const d = await bookmarks.widgets!.links.fetch({} as any, { links: 'A = javascript://%0aalert(1)\nB = example.org\nC = http://192.168.178.1' });
+  assert.deepEqual((d.blocks[0] as any).items.map((i: any) => i.url), ['https://%0aalert(1)', 'https://example.org', 'http://192.168.178.1']);
 });

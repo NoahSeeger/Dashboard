@@ -96,7 +96,8 @@ export const bookmarks = defineIntegration({
             const i = left.indexOf('=');
             const title = i > 0 ? left.slice(0, i).trim() : left;
             const url = i > 0 ? left.slice(i + 1).trim() : left;
-            return { title, url: /^[a-z]+:\/\//i.test(url) ? url : `https://${url}`, icon: icon || undefined };
+            // only web addresses: a "javascript:" link would run code when clicked
+            return { title, url: /^https?:\/\//i.test(url) ? url : `https://${url.replace(/^[a-z][\w+.-]*:\/*/i, '')}`, icon: icon || undefined };
           });
         return { blocks: items.length ? [{ type: 'links', items }] : [{ type: 'text', text: 'Noch keine Links – im Bearbeiten-Modus hinzufügen.', tone: 'muted' }] };
       },

@@ -37,7 +37,7 @@
   // checks continuously); everyone else gets a bookmark – the server only checks what an admin set up.
   let linkMode = $state(false);
   let link = $state({ name: '', url: '', watch: true });
-  const linkUrl = $derived(/^[a-z]+:\/\//i.test(link.url.trim()) ? link.url.trim() : link.url.trim() && `https://${link.url.trim()}`);
+  const linkUrl = $derived(/^https?:\/\//i.test(link.url.trim()) ? link.url.trim() : link.url.trim() && `https://${link.url.trim().replace(/^[a-z][\w+.-]*:\/*/i, '')}`);
   const linkName = $derived(link.name.trim() || (linkUrl ? new URL(linkUrl).hostname : ''));
 
   async function saveLink() {
