@@ -72,6 +72,8 @@ export interface IntegrationDef {
   defaultInsecure?: boolean;
   /** Configuration fields shown in the service form (url is added automatically). */
   fields?: FieldDef[];
+  /** Without an icon of its own, a service shows its site's favicon (for generic integrations like "Website"). */
+  favicon?: boolean;
   /** False for integrations without a base URL (e.g. Docker via socket). */
   needsUrl?: boolean;
   /** Builtin integrations (clock, weather...) need no configured service. */

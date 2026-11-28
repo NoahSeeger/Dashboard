@@ -10,6 +10,11 @@ import { FailureTracker, errorDetails, logger } from './lib/log.ts';
 
 const log = logger('health');
 
+/** The site's own favicon for generic services, the integration's icon otherwise. */
+function defaultIcon(id: string, def?: IntegrationDef): string {
+  return def?.favicon ? `/api/services/${encodeURIComponent(id)}/favicon` : (def?.icon ?? '');
+}
+
 const RESERVED = new Set(['id', 'type', 'name', 'url', 'publicUrl', 'icon', 'sort']);
 
 export interface ServiceInput {
@@ -73,7 +78,7 @@ export class ServiceManager {
       name: s.name ?? def?.name ?? s.id,
       url,
       publicUrl: String(s.publicUrl ?? url),
-      icon: s.icon ?? def?.icon ?? '',
+      icon: s.icon ?? defaultIcon(s.id, def),
       config,
       source: 'file',
       sort: typeof s.sort === 'number' ? s.sort : index,
@@ -98,7 +103,7 @@ export class ServiceManager {
       name: row.name,
       url: row.url,
       publicUrl: row.public_url || row.url,
-      icon: row.icon || def?.icon || '',
+      icon: row.icon || defaultIcon(row.id, def),
       config,
       source: 'ui',
       sort: row.sort,

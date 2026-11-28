@@ -25,7 +25,8 @@
   let name = $state(initial?.name ?? '');
   let url = $state(initial?.url ?? '');
   let publicUrl = $state(initial && initial.publicUrl !== initial.url ? initial.publicUrl : '');
-  let icon = $state(initial && initial.icon !== integration(initial.type)?.icon ? initial.icon : '');
+  // the integration's icon or the site's favicon is the default, not something the user typed
+  let icon = $state(initial && initial.icon !== integration(initial.type)?.icon && !initial.icon.startsWith('/api/services/') ? initial.icon : '');
   let id = $state('');
   let config: Record<string, any> = $state(
     initial ? Object.fromEntries(Object.entries(initial.config).map(([k, v]) => [k, typeof v === 'boolean' && isSecret(initial.type, k) ? '' : v])) : {},

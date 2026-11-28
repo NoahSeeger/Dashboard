@@ -371,3 +371,14 @@ test('bookmarks only link to web addresses', async () => {
   const d = await bookmarks.widgets!.links.fetch({} as any, { links: 'A = javascript://%0aalert(1)\nB = example.org\nC = http://192.168.178.1' });
   assert.deepEqual((d.blocks[0] as any).items.map((i: any) => i.url), ['https://%0aalert(1)', 'https://example.org', 'http://192.168.178.1']);
 });
+
+test('favicons: best icon on the same host first, /favicon.ico as last resort', async () => {
+  const { faviconCandidates } = await import('../src/routes/icons.ts');
+  const html = `<link rel="shortcut icon" href="/a.ico"><link rel='icon' sizes="32x32 64x64" href="b.png"><link rel=apple-touch-icon href=https://other.example/x.png><link rel="icon" href="dist/c.svg">`;
+  assert.deepEqual(faviconCandidates(html, 'https://nas.local:9443/'), [
+    'https://nas.local:9443/dist/c.svg',
+    'https://nas.local:9443/b.png',
+    'https://nas.local:9443/a.ico',
+    'https://nas.local:9443/favicon.ico',
+  ]);
+});

@@ -12,6 +12,7 @@ export default defineIntegration({
     { key: 'expectStatus', label: 'Erwarteter Statuscode (leer = 2xx/3xx)', type: 'number', min: 100, max: 599 },
   ],
   defaultWidget: 'status',
+  favicon: true,
 
   async health(ctx) {
     const res = await ctx.http.request<Response>(ctx.service.config.healthPath || '/', { raw: true, headers: { Accept: '*/*' } });
