@@ -1,7 +1,9 @@
 <script lang="ts">
   import { uid } from '../lib/id.ts';
   import { reportError } from '../lib/report.ts';
-  import { app, integration, navigate, toast } from '../lib/store.svelte.ts';
+  import { post } from '../lib/api.ts';
+  import { app, integration, navigate, refreshServices, toast } from '../lib/store.svelte.ts';
+  import type { ServicePublic } from '../lib/types.ts';
   import type { WidgetInstance } from '../lib/types.ts';
   import FieldInput from './FieldInput.svelte';
   import PlaceSearch from './PlaceSearch.svelte';
@@ -31,6 +33,23 @@
   const located = $derived(Boolean(winfo?.options.some((f) => f.key === 'latitude') && winfo?.options.some((f) => f.key === 'longitude')));
   const filtered = $derived(sources.filter((s) => !filter || `${s.name} ${s.type}`.toLowerCase().includes(filter.toLowerCase())));
 
+  // "Link": just an address. Admins can have it watched (that needs a service, which the server
+  // checks continuously); everyone else gets a bookmark – the server only checks what an admin set up.
+  let linkMode = $state(false);
+  let link = $state({ name: '', url: '', watch: true });
+  const linkUrl = $derived(/^[a-z]+:\/\//i.test(link.url.trim()) ? link.url.trim() : link.url.trim() && `https://${link.url.trim()}`);
+  const linkName = $derived(link.name.trim() || (linkUrl ? new URL(linkUrl).hostname : ''));
+
+  async function saveLink() {
+    if (app.user?.isAdmin && link.watch) {
+      const { service } = await post<{ service: ServicePublic }>('/services', { type: 'website', name: linkName, url: linkUrl, config: {} });
+      await refreshServices();
+      onsave({ id: uid(), service: service.id, widget: 'status', w: 3 });
+    } else {
+      onsave({ id: uid(), service: 'bookmarks', builtin: true, widget: 'links', title: linkName, options: { links: `${linkName} = ${linkUrl}` }, w: 3 });
+    }
+  }
+
   function pickSource(key: string) {
     sourceKey = key;
     const d = integration(sources.find((s) => s.key === key)!.type);
@@ -44,7 +63,15 @@
     width = (def?.widgets.find((w) => w.id === id)?.size ?? 1) * 3;
   }
 
-  function save() {
+  async function save() {
+    if (linkMode) {
+      try {
+        await saveLink();
+      } catch (e) {
+        toast(`Link konnte nicht angelegt werden: ${(e as Error).message}`, 'bad');
+      }
+      return;
+    }
     if (!source || !winfo) return;
     try {
       submit(source, winfo.id);
@@ -68,7 +95,30 @@
 </script>
 
 <Modal title={initial ? 'Widget bearbeiten' : 'Widget hinzufügen'} {onclose} width={640}>
-  {#if !source}
+  {#if linkMode}
+    <button class="back btn ghost small" onclick={() => (linkMode = false)}>
+      <Icon name="mdi-link-variant" label="Link" size={22} /> Link <span class="muted">· ändern</span>
+    </button>
+    <div class="form">
+      <label class="field">
+        <span>Adresse</span>
+        <input class="input" type="url" inputmode="url" placeholder="http://192.168.178.1 oder example.org" bind:value={link.url} autocomplete="off" spellcheck="false" />
+      </label>
+      <label class="field">
+        <span>Name (optional)</span>
+        <input class="input" placeholder={linkName || 'z. B. Router'} bind:value={link.name} />
+      </label>
+      {#if app.user?.isAdmin}
+        <label class="check">
+          <input type="checkbox" bind:checked={link.watch} />
+          <span>Erreichbarkeit überwachen</span>
+        </label>
+        <small class="muted">{link.watch ? 'Wird als Dienst angelegt: ständig geprüft, mit Antwortzeit und Meldung bei Ausfall.' : 'Wird nur als Lesezeichen gespeichert.'}</small>
+      {:else}
+        <small class="muted">Wird als Lesezeichen gespeichert.</small>
+      {/if}
+    </div>
+  {:else if !source}
     <input class="input" placeholder="Dienst suchen…" bind:value={filter} />
     {#if !app.services.length}
       <div class="banner">
@@ -77,6 +127,12 @@
       </div>
     {/if}
     <div class="grid">
+      {#if !filter}
+        <button class="pick card" onclick={() => (linkMode = true)}>
+          <Icon name="mdi-link-variant" label="Link" size={32} />
+          <span class="pick-text"><strong>Link</strong><small class="muted">Beliebige Adresse</small></span>
+        </button>
+      {/if}
       {#each filtered as s (s.key)}
         <button class="pick card" onclick={() => pickSource(s.key)}>
           <Icon name={s.icon} label={s.name} size={32} />
@@ -139,11 +195,11 @@
   {/if}
 
   {#snippet footer()}
-    {#if app.user?.isAdmin && !source}
+    {#if app.user?.isAdmin && !source && !linkMode}
       <button class="btn ghost" onclick={() => { onclose(); navigate('/settings/services'); }}>Dienste verwalten</button>
     {/if}
     <button class="btn" onclick={onclose}>Abbrechen</button>
-    <button class="btn primary" disabled={!winfo} onclick={save}>{initial ? 'Speichern' : 'Hinzufügen'}</button>
+    <button class="btn primary" disabled={linkMode ? !linkUrl : !winfo} onclick={save}>{initial ? 'Speichern' : 'Hinzufügen'}</button>
   {/snippet}
 </Modal>
 
