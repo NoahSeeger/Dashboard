@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { fetch } from 'undici';
 import { requireUser, type AppContext } from '../app.ts';
-import { getIntegration } from '../integrations/index.ts';
+import { getIntegration, withoutAdminActions } from '../integrations/index.ts';
 import type { ServiceInstance } from '../integrations/types.ts';
 import { describeError } from '../lib/http.ts';
 import { FailureTracker, errorDetails, logger } from '../lib/log.ts';
@@ -62,7 +62,8 @@ export const searchRoutes = (ctx: AppContext) => async (app: FastifyInstance) =>
           ]);
           if (failures.update(s.id, null) === 'recovered') log.info(`Suche in ${s.name} funktioniert wieder`);
           log.debug(`${s.name}: ${results.length} Treffer`, { ms: Date.now() - t0 });
-          if (!closed) write({ type: 'results', provider: s.id, name: s.name, icon: s.icon, ms: Date.now() - t0, results });
+          const visible = req.user?.is_admin ? results : withoutAdminActions(def, s.id, results);
+          if (!closed) write({ type: 'results', provider: s.id, name: s.name, icon: s.icon, ms: Date.now() - t0, results: visible });
         } catch (err) {
           const message = describeError(err);
           if (failures.update(s.id, message) === 'failed') {

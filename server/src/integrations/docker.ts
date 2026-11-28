@@ -178,6 +178,7 @@ export default defineIntegration({
     return out;
   },
 
+  adminActions: ['start', 'stop', 'restart'],
   actions: {
     async start(ctx, p) {
       await ctx.http.post(`/containers/${p.id}/start`);

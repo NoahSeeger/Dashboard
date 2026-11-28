@@ -146,6 +146,7 @@ export default defineIntegration({
     },
   },
 
+  adminActions: ['disable'],
   actions: {
     async disable(ctx, p) {
       const seconds = Number(p.seconds) || 300;

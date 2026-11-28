@@ -291,6 +291,7 @@ export default defineIntegration({
     return out;
   },
 
+  adminActions: ['start', 'shutdown', 'stop', 'reboot'],
   actions: {
     start: (ctx, p) => power(ctx, p, 'start', 'wird gestartet'),
     shutdown: (ctx, p) => power(ctx, p, 'shutdown', 'wird heruntergefahren'),

@@ -33,6 +33,8 @@ export interface WidgetDef {
   interval?: number;
   options?: FieldDef[];
   size?: number;
+  /** Only administrators may add and see it (e.g. container logs can contain secrets). */
+  admin?: boolean;
   fetch(ctx: Context, options: Record<string, any>): Promise<WidgetData>;
   /**
    * Optional bigger view opened from the widget ("Details"). Without it, the detail view
@@ -87,6 +89,8 @@ export interface IntegrationDef {
   defaultWidget?: string;
   search?(ctx: Context, query: SearchQuery): Promise<SearchResult[]>;
   actions?: Record<string, (ctx: Context, params: Record<string, any>) => Promise<ActionResult | void>>;
+  /** Actions only administrators may run (stopping containers, VMs, filters …). Others do not even see the buttons. */
+  adminActions?: string[];
   /** Choices for `multiselect` fields with a `source` (e.g. Home Assistant entities). */
   fieldOptions?(ctx: Context, source: string): Promise<FieldOption[]>;
   /** Health check; defaults to a GET on the base URL. Throw or return ok:false when unhealthy. */

@@ -308,3 +308,38 @@ test("admins see and sign out other users' devices, others cannot", async () => 
   assert.equal((await app.inject({ url: '/api/bootstrap', headers: { cookie: samCookie } })).statusCode, 401, 'lost phone is signed out');
   await app.close();
 });
+
+test('admin-only actions: others neither see the buttons nor can run them', async () => {
+  const { createServer } = await import('node:http');
+  const calls: string[] = [];
+  const docker = createServer((req, res) => {
+    calls.push(`${req.method} ${req.url?.split('?')[0]}`);
+    res.setHeader('Content-Type', 'application/json');
+    res.end(req.url?.startsWith('/containers/json') ? JSON.stringify([{ Id: 'abc', Names: ['/jellyfin'], Image: 'jf', State: 'running', Status: 'Up 2 hours', Labels: {} }]) : '{}');
+  });
+  await new Promise<void>((r) => docker.listen(0, '127.0.0.1', r));
+  const port = (docker.address() as any).port;
+  const dir = mkdtempSync(join(tmpdir(), 'kompass-adminact-'));
+  writeFileSync(join(dir, 'kompass.yaml'), `services:\n  - id: docker\n    type: docker\n    name: Docker\n    endpoint: http://127.0.0.1:${port}\n`);
+  const { app, ctx } = await buildApp({ configDir: dir, healthChecks: false });
+  const admin = await ctx.auth.createUser('nowisch', 'egal-lang-1', '', true);
+  const sam = await ctx.auth.createUser('sam', 'egal-lang-1', '', false);
+  const signIn = async (id: number) => cookieOf(await app.inject({ method: 'POST', url: '/api/auth/pair', payload: { code: ctx.auth.createPairCode(id) } }));
+  const widget = async (cookie: string) =>
+    (await app.inject({ method: 'POST', url: '/api/widget', headers: { cookie }, payload: { service: 'docker', widget: 'containers', options: { stats: false } } })).json().data.blocks[0].items[0];
+
+  const samCookie = await signIn(sam.id);
+  const adminCookie = await signIn(admin.id);
+  assert.deepEqual((await widget(samCookie)).actions, [], 'no buttons for regular users');
+  assert.equal((await widget(adminCookie)).actions.length, 2, 'admins: restart + stop');
+
+  const stop = (cookie: string) => app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'docker', action: 'stop', params: { id: 'abc', name: 'jellyfin' } } });
+  assert.equal((await stop(samCookie)).json().ok, false);
+  assert.ok(!calls.includes('POST /containers/abc/stop'), 'never reached Docker');
+  const ok = (await stop(adminCookie)).json();
+  assert.deepEqual(ok, { ok: true, message: 'jellyfin gestoppt' });
+  assert.ok(calls.includes('POST /containers/abc/stop'));
+  await app.close();
+  docker.closeAllConnections();
+  docker.close();
+});

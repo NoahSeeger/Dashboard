@@ -170,6 +170,8 @@ export interface WidgetInfo {
   options: FieldDef[];
   /** Has a dedicated detail view (otherwise the detail view shows more of the same). */
   hasDetail?: boolean;
+  /** Only for administrators. */
+  admin?: boolean;
   /** Default column span (1-4). */
   size?: number;
 }

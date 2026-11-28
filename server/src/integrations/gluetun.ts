@@ -86,6 +86,7 @@ export default defineIntegration({
     },
   },
 
+  adminActions: ['reconnect'],
   actions: {
     async reconnect(ctx) {
       const set = async (status: string) => {

@@ -50,6 +50,8 @@ export default defineIntegration({
     },
   },
 
+  // switching the filter off would also switch off what it blocks for the kids
+  adminActions: ['protection'],
   actions: {
     async protection(ctx, p) {
       await ctx.http.post('/control/protection', { enabled: Boolean(p.enabled), duration: p.duration ? Number(p.duration) : undefined });

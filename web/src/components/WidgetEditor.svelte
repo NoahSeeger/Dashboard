@@ -98,7 +98,7 @@
       <div class="banner bad">Integration „{source.type}“ ist nicht installiert.</div>
     {:else}
       <div class="widgets">
-        {#each def.widgets as w (w.id)}
+        {#each def.widgets.filter((w) => !w.admin || app.user?.isAdmin) as w (w.id)}
           <button class="wpick" class:active={widgetId === w.id} onclick={() => pickWidget(w.id)}>
             <strong>{w.name}</strong>
             {#if w.description}<small class="muted">{w.description}</small>{/if}

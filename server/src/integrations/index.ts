@@ -110,6 +110,24 @@ export async function loadPlugins(dir: string) {
   }
 }
 
+/**
+ * Copy of widget data or search results without the buttons for actions only admins may run.
+ * Action references can sit anywhere (list items, toggles, button rows), so the whole tree is walked.
+ */
+export function withoutAdminActions<T>(def: IntegrationDef, serviceId: string, value: T): T {
+  const restricted = def.adminActions;
+  if (!restricted?.length) return value;
+  const hidden = (v: any) => v && typeof v === 'object' && v.service === serviceId && restricted.includes(v.action);
+  const walk = (v: any): any => {
+    if (Array.isArray(v)) return v.filter((x) => !hidden(x)).map(walk);
+    if (!v || typeof v !== 'object') return v;
+    const out: any = {};
+    for (const [k, x] of Object.entries(v)) if (!hidden(x)) out[k] = walk(x);
+    return out;
+  };
+  return walk(value);
+}
+
 export function describe(def: IntegrationDef): IntegrationInfo {
   return {
     id: def.id,
@@ -130,6 +148,7 @@ export function describe(def: IntegrationDef): IntegrationInfo {
       options: w.options ?? [],
       size: w.size,
       hasDetail: Boolean(w.detail),
+      admin: w.admin,
     })),
     defaultWidget: def.defaultWidget,
     searchable: Boolean(def.search),

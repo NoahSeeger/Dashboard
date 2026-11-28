@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { stringify } from 'yaml';
 import { requireAdmin, requireUser, type AppContext } from '../app.ts';
-import { allIntegrations, describe, getIntegration } from '../integrations/index.ts';
+import { allIntegrations, describe, getIntegration, withoutAdminActions } from '../integrations/index.ts';
 import type { Context } from '../integrations/types.ts';
 import { describeError } from '../lib/http.ts';
 import { sha256 } from '../lib/crypto.ts';
@@ -173,6 +173,8 @@ export const serviceRoutes = (ctx: AppContext) => async (app: FastifyInstance) =
       widgetLog.warn(`Widget "${b.widget}" gibt es bei ${def.name} nicht (Integration aktualisiert?)`, { service: b.service });
       return reply.status(404).send({ error: `Widget „${b.widget}“ gibt es nicht` });
     }
+    const admin = Boolean(req.user?.is_admin);
+    if (w.admin && !admin) return reply.status(403).send({ error: 'Nur für Administratoren' });
     const options = normalizeOptions(w.options ?? [], b.options);
     // Detail view: the widget's own detail(), or the normal fetch with more entries.
     const detail = Boolean(b.detail);
@@ -193,7 +195,7 @@ export const serviceRoutes = (ctx: AppContext) => async (app: FastifyInstance) =
         return d;
       });
       if (widgetFailures.update(trackKey, null) === 'recovered') widgetLog.info(`${label} funktioniert wieder`);
-      return { data, interval: w.interval ?? 60 };
+      return { data: admin ? data : withoutAdminActions(def, wctx.service.id, data), interval: w.interval ?? 60 };
     } catch (err) {
       const message = describeError(err);
       if (widgetFailures.update(trackKey, message) === 'failed') {
@@ -220,6 +222,10 @@ export const serviceRoutes = (ctx: AppContext) => async (app: FastifyInstance) =
     if (!fn) {
       actionLog.warn(`Aktion "${b.action}" gibt es bei ${s.name} nicht`, { user: req.user?.username });
       throw new Error(`Aktion „${b.action}“ gibt es nicht`);
+    }
+    if (def!.adminActions?.includes(b.action) && !req.user?.is_admin) {
+      actionLog.warn(`${req.user?.username} → ${s.name}: ${b.action} abgelehnt (nur für Administratoren)`);
+      return { ok: false, message: 'Nur für Administratoren' };
     }
     const actx = services.context(s);
     const who = req.user?.username;
