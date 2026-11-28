@@ -230,6 +230,7 @@ const entityPicker = (label: string, required: boolean, help: string): FieldDef 
   key: 'entities',
   label,
   type: 'multiselect',
+  placeholder: 'Entitäten durchsuchen, z. B. „licht“ oder „sensor.temp“…',
   source: 'entities',
   required,
   help,

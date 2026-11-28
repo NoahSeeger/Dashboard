@@ -193,7 +193,7 @@ export default defineIntegration({
       // logs can contain addresses, tokens and other secrets
       admin: true,
       options: [
-        { key: 'containers', label: 'Container', type: 'multiselect', source: 'containers', required: true },
+        { key: 'containers', label: 'Container', type: 'multiselect', source: 'containers', required: true, placeholder: 'Container suchen…' },
         { key: 'lines', label: 'Zeilen', type: 'number', default: 40, min: 5, max: 200 },
       ],
       fetch: (ctx, o) => logsBlock(ctx, o, Number(o.lines) || 40),

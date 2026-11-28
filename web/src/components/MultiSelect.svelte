@@ -16,8 +16,12 @@
   let filter = $state('');
   const listId = `ms-${Math.random().toString(36).slice(2, 8)}`;
 
+  /** A short fixed list (e.g. which values the System widget shows) is shown as plain checkboxes. */
+  const fixed = $derived(!field.source && Boolean(field.options));
+
   const selected = $derived(
-    String(value ?? '')
+    // nothing chosen yet = the widget's default, so the boxes show what the widget really displays
+    String(value ?? field.default ?? '')
       .split(/[\s,;]+/)
       .map((v) => v.trim())
       .filter(Boolean),
@@ -73,6 +77,21 @@
   }
 </script>
 
+{#if fixed}
+  <fieldset class="ms fixed">
+    <legend class="ms-label">{field.label}</legend>
+    {#if field.help}<small class="muted">{field.help}</small>{/if}
+    <div class="chips">
+      {#each options as o (o.value)}
+        <label class="check">
+          <!-- at least one stays ticked: an empty choice would fall back to the default -->
+          <input type="checkbox" checked={selected.includes(o.value)} disabled={selected.length === 1 && selected[0] === o.value} onchange={() => toggle(o.value)} />
+          <span>{o.label}</span>
+        </label>
+      {/each}
+    </div>
+  </fieldset>
+{:else}
 <div class="ms">
   <div class="ms-label">
     <span>{field.label}{#if field.required}<span aria-hidden="true"> *</span>{/if}</span>
@@ -99,7 +118,7 @@
   {/if}
 
   <label class="sr-only" for="{listId}-filter">{field.label} durchsuchen</label>
-  <input id="{listId}-filter" class="input" type="search" placeholder="Entitäten durchsuchen, z. B. „licht“ oder „sensor.temp“…" autocomplete="off" spellcheck="false" bind:value={filter} />
+  <input id="{listId}-filter" class="input" type="search" placeholder={field.placeholder ?? 'Liste durchsuchen…'} autocomplete="off" spellcheck="false" bind:value={filter} />
 
   <div class="options" role="group" aria-label="{field.label} auswählen">
     {#if loading}
@@ -124,12 +143,23 @@
     {/if}
   </div>
 </div>
+{/if}
 
 <style>
   .ms {
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .fixed {
+    border: 0;
+    padding: 0;
+    margin: 0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
   }
   .ms-label {
     display: flex;
