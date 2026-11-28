@@ -14,6 +14,22 @@
    */
   let { blocks, detail = false }: { blocks: Block[]; detail?: boolean } = $props();
 
+  const logTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+  /** Logs follow new lines like a terminal – unless the user scrolled up to read. */
+  function follow(node: HTMLElement, _lines: unknown) {
+    node.scrollTop = node.scrollHeight;
+    let atBottom = true;
+    const onScroll = () => (atBottom = node.scrollHeight - node.scrollTop - node.clientHeight < 24);
+    node.addEventListener('scroll', onScroll);
+    return {
+      update() {
+        if (atBottom) queueMicrotask(() => (node.scrollTop = node.scrollHeight));
+      },
+      destroy: () => node.removeEventListener('scroll', onScroll),
+    };
+  }
+
   /** Split at headings so the detail view can show each part as its own section. */
   const sections = $derived.by(() => {
     const out: { title?: string; blocks: Block[] }[] = [];
@@ -130,6 +146,18 @@
     </div>
   {:else if b.type === 'clock'}
     <Clock seconds={b.seconds} timezone={b.timezone} showDate={b.showDate} style={b.style} align={b.align} hour12={b.hour12} />
+  {:else if b.type === 'log'}
+    <div class="log" class:detail use:follow={b.lines} role="log">
+      {#each b.lines as l, li (li)}
+        <div class="log-line tone-{l.tone ?? 'default'}">
+          {#if l.time}<time class="muted">{logTime.format(l.time)}</time>{/if}
+          {#if l.source}<span class="log-source">{l.source}</span>{/if}
+          <span class="log-text">{l.text}</span>
+        </div>
+      {:else}
+        <p class="empty">{b.empty ?? 'Keine Einträge'}</p>
+      {/each}
+    </div>
   {:else if b.type === 'links'}
     <div class="links">
       {#each b.items as l}
@@ -360,6 +388,40 @@
   .section-title {
     font-size: 12px;
     color: var(--muted);
+  }
+
+  /* ---------- log ---------- */
+  .log {
+    max-height: 280px;
+    overflow: auto;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .log.detail {
+    max-height: 65vh;
+  }
+  .log-line {
+    display: flex;
+    gap: 8px;
+  }
+  .log-line.tone-default {
+    color: var(--text);
+  }
+  .log-line time {
+    flex: none;
+  }
+  .log-source {
+    flex: none;
+    color: var(--accent);
+  }
+  .log-text {
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   /* ---------- toggles / posters / links ---------- */

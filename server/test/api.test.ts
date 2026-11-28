@@ -314,6 +314,17 @@ test('admin-only actions: others neither see the buttons nor can run them', asyn
   const calls: string[] = [];
   const docker = createServer((req, res) => {
     calls.push(`${req.method} ${req.url?.split('?')[0]}`);
+    if (req.url?.startsWith('/containers/jellyfin/logs')) {
+      // Docker's framed format: stream (1 = stdout, 2 = stderr), 3 zero bytes, length, payload
+      const frame = (stream: number, text: string) => {
+        const head = Buffer.alloc(8);
+        head[0] = stream;
+        head.writeUInt32BE(Buffer.byteLength(text), 4);
+        return Buffer.concat([head, Buffer.from(text)]);
+      };
+      const parts = [frame(1, '2026-11-28T10:00:00.000000000Z \x1b[32mStarted\x1b[0m\n'), frame(2, '2026-11-28T10:00:01.000000000Z ERROR disk full\n')];
+      return res.end(Buffer.concat(parts));
+    }
     res.setHeader('Content-Type', 'application/json');
     res.end(req.url?.startsWith('/containers/json') ? JSON.stringify([{ Id: 'abc', Names: ['/jellyfin'], Image: 'jf', State: 'running', Status: 'Up 2 hours', Labels: {} }]) : '{}');
   });
@@ -332,6 +343,16 @@ test('admin-only actions: others neither see the buttons nor can run them', asyn
   const adminCookie = await signIn(admin.id);
   assert.deepEqual((await widget(samCookie)).actions, [], 'no buttons for regular users');
   assert.equal((await widget(adminCookie)).actions.length, 2, 'admins: restart + stop');
+
+  const logs = (cookie: string) => app.inject({ method: 'POST', url: '/api/widget', headers: { cookie }, payload: { service: 'docker', widget: 'logs', options: { containers: 'jellyfin' } } });
+  assert.equal((await logs(samCookie)).statusCode, 403, 'logs are admin-only');
+  assert.deepEqual(
+    (await logs(adminCookie)).json().data.blocks[0].lines.map((l: any) => [l.text, l.tone ?? null]),
+    [
+      ['Started', null],
+      ['ERROR disk full', 'bad'],
+    ],
+  );
 
   const stop = (cookie: string) => app.inject({ method: 'POST', url: '/api/actions', headers: { cookie }, payload: { service: 'docker', action: 'stop', params: { id: 'abc', name: 'jellyfin' } } });
   assert.equal((await stop(samCookie)).json().ok, false);

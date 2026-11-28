@@ -80,6 +80,14 @@ export interface PosterItem {
   url?: string;
 }
 
+export interface LogLine {
+  text: string;
+  /** epoch ms */
+  time?: number;
+  source?: string;
+  tone?: Tone;
+}
+
 export type Block =
   | { type: 'stats'; items: StatItem[] }
   | { type: 'bars'; items: BarItem[] }
@@ -101,6 +109,8 @@ export type Block =
       align?: 'left' | 'center' | 'right';
       hour12?: boolean;
     }
+  /** Log output, oldest line first. `source` names the container when several are shown together. */
+  | { type: 'log'; lines: LogLine[]; empty?: string }
   | { type: 'links'; items: { title: string; url: string; icon?: string; subtitle?: string }[] };
 
 export interface WidgetData {

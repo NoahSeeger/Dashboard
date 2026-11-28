@@ -2,7 +2,7 @@ import { defineIntegration, limitOption } from './types.ts';
 import type { Context } from './types.ts';
 import { bytes, percent } from '../lib/format.ts';
 import { bestScore } from '../lib/match.ts';
-import type { ActionRef, ListItem, SearchResult, Tone } from '../shared/types.ts';
+import type { ActionRef, ListItem, LogLine, SearchResult, Tone } from '../shared/types.ts';
 
 interface Container {
   id: string;
@@ -66,6 +66,56 @@ async function stats(ctx: Context, id: string): Promise<{ cpu: number; mem: numb
   } catch {
     return null;
   }
+}
+
+/**
+ * Last lines of a container's output. Without a TTY Docker interleaves stdout and stderr in
+ * frames with an 8-byte header (stream, 0, 0, 0, length); with a TTY it sends plain text.
+ */
+async function logs(ctx: Context, name: string, tail: number): Promise<LogLine[]> {
+  const res = await ctx.http.request<Response>(`/containers/${encodeURIComponent(name)}/logs`, {
+    query: { stdout: 1, stderr: 1, timestamps: 1, tail },
+    raw: true,
+  });
+  if (!res.ok) throw new Error(res.status === 404 ? `Container „${name}“ nicht gefunden` : `HTTP ${res.status}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const chunks: { text: string; err: boolean }[] = [];
+  const framed = buf.length >= 8 && buf[0] <= 2 && buf[1] === 0 && buf[2] === 0 && buf[3] === 0;
+  if (framed) {
+    for (let i = 0; i + 8 <= buf.length; ) {
+      const len = buf.readUInt32BE(i + 4);
+      chunks.push({ text: buf.toString('utf8', i + 8, i + 8 + len), err: buf[i] === 2 });
+      i += 8 + len;
+    }
+  } else chunks.push({ text: buf.toString('utf8'), err: false });
+  const out: LogLine[] = [];
+  for (const c of chunks) {
+    for (const raw of c.text.split('\n')) {
+      // timestamp first (requested above), colour codes removed
+      const m = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) ?(.*)$/.exec(raw.replace(/\x1b\[[\d;]*[A-Za-z]/g, '').trimEnd());
+      if (!m || !m[2]) continue;
+      const text = m[2];
+      const tone: Tone | undefined = /\b(error|fatal|panic|critical|exception)\b/i.test(text) ? 'bad' : /\bwarn(ing)?\b/i.test(text) ? 'warn' : c.err ? 'warn' : undefined;
+      out.push({ text, time: Date.parse(m[1]), source: name, tone });
+    }
+  }
+  return out;
+}
+
+async function logsBlock(ctx: Context, o: Record<string, any>, tail: number) {
+  const names = String(o.containers ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!names.length) return { blocks: [{ type: 'text' as const, text: 'Container in den Widget-Einstellungen auswählen.', tone: 'muted' as const }] };
+  const all = (await Promise.all(names.map((n) => logs(ctx, n, tail)))).flat().sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
+  const lines = all.slice(-tail).map((l) => (names.length > 1 ? l : { ...l, source: undefined }));
+  const errors = lines.filter((l) => l.tone === 'bad').length;
+  return {
+    summary: `${names.join(', ')}${errors ? ` · ${errors} Fehler` : ''}`,
+    status: errors ? ('warn' as const) : undefined,
+    blocks: [{ type: 'log' as const, lines, empty: 'Noch keine Ausgabe' }],
+  };
 }
 
 export default defineIntegration({
@@ -135,6 +185,20 @@ export default defineIntegration({
         };
       },
     },
+    logs: {
+      name: 'Logs',
+      description: 'Die letzten Zeilen eines oder mehrerer Container',
+      interval: 5,
+      size: 2,
+      // logs can contain addresses, tokens and other secrets
+      admin: true,
+      options: [
+        { key: 'containers', label: 'Container', type: 'multiselect', source: 'containers', required: true },
+        { key: 'lines', label: 'Zeilen', type: 'number', default: 40, min: 5, max: 200 },
+      ],
+      fetch: (ctx, o) => logsBlock(ctx, o, Number(o.lines) || 40),
+      detail: (ctx, o) => logsBlock(ctx, o, 500),
+    },
     summary: {
       name: 'Zusammenfassung',
       interval: 30,
@@ -179,6 +243,12 @@ export default defineIntegration({
   },
 
   adminActions: ['start', 'stop', 'restart'],
+  async fieldOptions(ctx, source) {
+    if (source !== 'containers') return [];
+    return (await containers(ctx))
+      .sort((a, b) => (a.project ?? '~').localeCompare(b.project ?? '~') || a.name.localeCompare(b.name))
+      .map((c) => ({ value: c.name, label: c.name, group: c.project ?? 'Ohne Stack', hint: label(c) }));
+  },
   actions: {
     async start(ctx, p) {
       await ctx.http.post(`/containers/${p.id}/start`);
