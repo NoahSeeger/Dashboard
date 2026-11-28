@@ -29,6 +29,7 @@ import qbittorrent from './qbittorrent.ts';
 import radarr from './radarr.ts';
 import sabnzbd from './sabnzbd.ts';
 import sonarr from './sonarr.ts';
+import system from './system.ts';
 import speedtest from './speedtest.ts';
 import uptimekuma from './uptimekuma.ts';
 import website from './website.ts';
@@ -73,6 +74,7 @@ const BUILTIN: IntegrationDef[] = [
   clock,
   weather,
   bookmarks,
+  system,
 ];
 
 const registry = new Map<string, IntegrationDef>();
