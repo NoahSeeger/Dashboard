@@ -42,7 +42,7 @@
 {#snippet logo()}
   <div class="brand">
     <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>
-    <span>Kompass</span>
+    <span translate="no">{app.title}</span>
   </div>
 {/snippet}
 

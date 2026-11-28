@@ -11,6 +11,8 @@ interface AppState {
   authError: string;
   /** Username/password form enabled on the server (KOMPASS_PASSWORD_LOGIN); otherwise pairing only. */
   passwordLogin: boolean;
+  /** The dashboard's name (Allgemein → Titel), known before sign-in. */
+  title: string;
   settings: AppSettings | null;
   integrations: IntegrationInfo[];
   services: ServicePublic[];
@@ -32,6 +34,7 @@ export const app: AppState = $state({
   user: null,
   authError: '',
   passwordLogin: false,
+  title: '',
   settings: null,
   integrations: [],
   services: [],
@@ -102,8 +105,9 @@ async function pairFromLink() {
 export async function boot() {
   try {
     if (app.route.startsWith('/pair/')) await pairFromLink();
-    const state = await get<{ setupRequired: boolean; passwordLogin: boolean; user: UserPublic | null }>('/auth/state');
+    const state = await get<{ setupRequired: boolean; passwordLogin: boolean; title: string; user: UserPublic | null }>('/auth/state');
     app.passwordLogin = state.passwordLogin;
+    app.title = document.title = state.title;
     if (state.setupRequired && state.passwordLogin) {
       app.phase = 'setup';
       return;

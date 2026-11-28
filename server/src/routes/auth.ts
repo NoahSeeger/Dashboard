@@ -4,6 +4,7 @@ import { SESSION_COOKIE, clearSessionCookie, setSessionCookie, toPublicUser, val
 import { randomToken, verifyPassword } from '../lib/crypto.ts';
 import type { UserSettings } from '../shared/types.ts';
 import { logger } from '../lib/log.ts';
+import { effectiveSettings } from './dashboard.ts';
 
 const log = logger('auth');
 
@@ -24,6 +25,8 @@ export const authRoutes = (ctx: AppContext) => async (app: FastifyInstance) => {
   app.get('/auth/state', async (req) => ({
     setupRequired: auth.userCount() === 0,
     passwordLogin: ctx.passwordLogin,
+    // the name chosen under "Allgemein", so the sign-in screen does not say "Kompass" after a rename
+    title: effectiveSettings(ctx).title,
     user: req.user ? toPublicUser(req.user) : null,
   }));
 
