@@ -16,6 +16,9 @@ Für einen fertigen Link KOMPASS_PUBLIC_URL setzen, z. B. https://kompass.exampl
 
 const [cmd, name] = process.argv.slice(2);
 if (cmd !== 'pair' || !name) {
+  // "kompass nowisch" – the user name without the command
+  if (cmd && !name && !cmd.startsWith('-') && cmd !== 'help' && cmd !== 'pair') console.log(`Meintest du: kompass pair ${cmd}\n`);
+  else if (cmd === 'pair') console.log('Es fehlt der Benutzername: kompass pair <benutzername>\n');
   console.log(HELP);
   process.exit(cmd === undefined || cmd === 'help' || cmd === '--help' ? 0 : 1);
 }
