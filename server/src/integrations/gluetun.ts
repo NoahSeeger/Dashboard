@@ -39,7 +39,7 @@ export default defineIntegration({
       key: 'apiKey',
       label: 'API-Key',
       type: 'secret',
-      help: 'Seit Gluetun 3.40 braucht der Control-Server eine Rolle mit API-Key für: GET /v1/vpn/status, GET /v1/publicip/ip, GET /v1/portforward (optional PUT /v1/vpn/status für „Neu verbinden“).',
+      help: 'Seit Gluetun 3.40 braucht der Control-Server eine Rolle mit API-Key für: GET /v1/vpn/status, GET /v1/publicip/ip, GET /v1/portforward (optional PUT /v1/vpn/status für „Neu verbinden“). GET /v1/vpn/settings nicht freigeben – das liefert den privaten VPN-Schlüssel mit.',
     },
     { key: 'username', label: 'Benutzer (Basic Auth, optional)', type: 'string' },
     { key: 'password', label: 'Passwort (Basic Auth, optional)', type: 'secret' },
@@ -61,25 +61,43 @@ export default defineIntegration({
     status: {
       name: 'VPN-Status',
       interval: 30,
-      async fetch(ctx) {
-        const [status, ip, port] = await Promise.all([vpnStatus(ctx), ctx.http.get<any>('/v1/publicip/ip').catch(() => ({})), forwardedPort(ctx)]);
+      options: [
+        {
+          key: 'show',
+          label: 'Anzeigen',
+          type: 'multiselect',
+          default: 'status,ip,location,provider,port,reconnect',
+          options: [
+            { value: 'status', label: 'Status' },
+            { value: 'ip', label: 'Öffentliche IP' },
+            { value: 'location', label: 'Standort' },
+            { value: 'provider', label: 'Anbieter' },
+            { value: 'port', label: 'Weitergeleiteter Port' },
+            { value: 'reconnect', label: 'Knopf „Neu verbinden“' },
+          ],
+        },
+      ],
+      async fetch(ctx, o) {
+        const show = String(o.show || 'status,ip,location,provider,port,reconnect').split(',').map((s) => s.trim());
+        const [status, ip, port] = await Promise.all([vpnStatus(ctx), ctx.http.get<any>('/v1/publicip/ip').catch(() => ({})), show.includes('port') ? forwardedPort(ctx) : null]);
         const running = status === 'running';
         const location = [ip.city, ip.region, ip.country].filter(Boolean).join(', ');
+        // "AS208172 Proton AG" → "Proton AG"
+        const provider = String(ip.organization ?? '').replace(/^AS\d+\s+/, '');
+        const rows: [string, string, string | undefined][] = [
+          ['status', 'Status', running ? 'Verbunden' : status],
+          ['ip', 'Öffentliche IP', ip.public_ip],
+          ['location', 'Standort', location],
+          ['provider', 'Anbieter', provider],
+          ['port', 'Weitergeleiteter Port', port ? String(port) : undefined],
+        ];
+        const items = rows.filter(([k, , v]) => show.includes(k) && v).map(([, label, value]) => ({ label, value: value! }));
         return {
           summary: running ? `Verbunden${location ? ` · ${location}` : ''}` : `VPN ${status}`,
           status: running ? 'ok' : 'bad',
           blocks: [
-            {
-              type: 'kv',
-              items: [
-                { label: 'Status', value: running ? 'Verbunden' : status },
-                { label: 'Öffentliche IP', value: ip.public_ip ?? '–' },
-                { label: 'Standort', value: location || '–' },
-                { label: 'Anbieter', value: ip.organization ?? '–' },
-                ...(port ? [{ label: 'Weitergeleiteter Port', value: String(port) }] : []),
-              ],
-            },
-            { type: 'actions', items: [{ service: ctx.service.id, action: 'reconnect', label: 'Neu verbinden', confirm: 'VPN-Verbindung neu aufbauen?' }] },
+            ...(items.length ? [{ type: 'kv' as const, items }] : []),
+            ...(show.includes('reconnect') ? [{ type: 'actions' as const, items: [{ service: ctx.service.id, action: 'reconnect', label: 'Neu verbinden', confirm: 'VPN-Verbindung neu aufbauen?' }] }] : []),
           ],
         };
       },
